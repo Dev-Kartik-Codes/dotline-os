@@ -1,6 +1,7 @@
 ---
 # yaml-language-server: $schema=https://schema.blue-build.org/module-list-v1.json
-# Shared high-end gaming stack: sched_ext BPF schedulers, GameMode, Gamescope, MangoHud.
+# Shared high-end gaming stack: sched_ext BPF schedulers, GameMode, Gamescope, MangoHud,
+# and ananicy-cpp process priority rules so heavy builds/background apps never starve games.
 # NTSYNC kernel driver (/dev/ntsync) is autoloaded via /etc/modules-load.d/ntsync.conf.
 modules:
   - type: dnf
@@ -16,3 +17,10 @@ modules:
         - scx-scheds
         - scx-tools
         - scxctl
+        - ananicy-cpp
+        - cachyos-ananicy-rules
+
+  - type: systemd
+    system:
+      enabled:
+        - ananicy-cpp.service

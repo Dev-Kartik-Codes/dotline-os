@@ -1,0 +1,27 @@
+# Dotline OS — Minimal Industrial Starship Prompt
+add_newline = false
+command_timeout = 500
+format = "$directory$git_branch$git_status$cmd_duration$character"
+
+[directory]
+style = "bold #F5F5F3"
+truncation_length = 3
+truncate_to_repo = true
+
+[git_branch]
+symbol = ""
+style = "#9A9A96"
+format = " [$branch]($style)"
+
+[git_status]
+style = "#FF4D54"
+format = "[$all_status$ahead_behind]($style)"
+
+[cmd_duration]
+min_time = 2000
+style = "#9A9A96"
+format = " [$duration]($style)"
+
+[character]
+success_symbol = " [●](#D71921)"
+error_symbol = " [×](#FF4D54)"

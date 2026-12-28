@@ -32,7 +32,10 @@ for bin in \
   /usr/bin/dotline-check-anticheat \
   /usr/bin/dotline-harden \
   /usr/bin/dotline-run \
-  /usr/bin/dotline-game-mode; do
+  /usr/bin/dotline-game-mode \
+  /usr/bin/dotline-dev \
+  /usr/bin/dotline-ergonomics \
+  /usr/bin/dotline-doctor; do
   if [[ -f "$bin" ]]; then
     chmod 0755 "$bin"
   fi

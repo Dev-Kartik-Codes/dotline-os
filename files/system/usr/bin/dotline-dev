@@ -1,0 +1,70 @@
+#!/usr/bin/env bash
+# Dotline OS — Developer Container Manager
+# Spins up isolated rootless toolboxes so the immutable host stays clean and fast.
+set -euo pipefail
+
+CONFIG_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/distrobox/distrobox.ini"
+
+usage() {
+  cat << 'EOF'
+Usage:
+  dotline-dev list              Show available Dotline dev environments
+  dotline-dev up <name>         Create (if needed) and enter a dev container (rust, web, python, cpp)
+  dotline-dev stop <name>       Stop a running dev container
+EOF
+}
+
+if [[ "$#" -lt 1 ]]; then
+  usage
+  exit 2
+fi
+
+cmd="$1"
+shift
+
+case "$cmd" in
+  -h|--help|help)
+    usage
+    exit 0
+    ;;
+esac
+
+if ! command -v distrobox >/dev/null 2>&1; then
+  printf 'dotline-dev: distrobox is not installed.\n' >&2
+  exit 1
+fi
+
+case "$cmd" in
+  list)
+    printf 'Configured blueprints (%s):\n' "$CONFIG_FILE"
+    printf '  - rust    (Cargo + Clang + LLD + mold fast linker)\n'
+    printf '  - web     (Node 22 + ripgrep + fd + Python 3)\n'
+    printf '  - python  (Python 3.13 + build-essential)\n'
+    printf '  - cpp     (Debian Trixie + CMake + Ninja + Clang + mold + GDB)\n\n'
+    printf 'Existing containers:\n'
+    distrobox list || true
+    ;;
+  up)
+    [[ "$#" -ge 1 ]] || { usage; exit 2; }
+    name="$1"
+    if [[ ! -f "$CONFIG_FILE" ]]; then
+      printf 'dotline-dev: missing %s (copy from /etc/skel/.config/distrobox/distrobox.ini)\n' "$CONFIG_FILE" >&2
+      exit 1
+    fi
+    if ! distrobox list --no-color 2>/dev/null | awk -F'|' '{gsub(/ /,"",$2); print $2}' | grep -qx "$name"; then
+      distrobox assemble create --file "$CONFIG_FILE" --name "$name"
+    fi
+    exec distrobox enter "$name"
+    ;;
+  stop)
+    [[ "$#" -ge 1 ]] || { usage; exit 2; }
+    exec distrobox stop "$1"
+    ;;
+  -h|--help|help)
+    usage
+    ;;
+  *)
+    usage
+    exit 2
+    ;;
+esac

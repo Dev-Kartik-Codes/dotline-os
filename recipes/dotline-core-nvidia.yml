@@ -11,7 +11,9 @@ image-version: 45
 modules:
   - from-file: common/base-tuning.yml
   - from-file: common/security-common.yml
+  - from-file: common/dev-stack.yml
   - from-file: common/gaming-common.yml
+  - from-file: common/lite-session.yml
   - from-file: common/ui-dotline.yml
 
   - type: kargs

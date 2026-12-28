@@ -35,6 +35,7 @@ jobs:
           - dotline-core.yml
           - dotline-core-nvidia.yml
           - dotline-turbo.yml
+          - dotline-legacy.yml
           - dotline-vault.yml
     steps:
       - name: Build Custom Image

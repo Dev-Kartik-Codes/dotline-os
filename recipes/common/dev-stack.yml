@@ -1,0 +1,22 @@
+---
+# yaml-language-server: $schema=https://schema.blue-build.org/module-list-v1.json
+# Shared software engineering & productivity stack.
+# Compilers/SDKs stay isolated inside rootless Distrobox containers via `dotline-dev`.
+modules:
+  - type: dnf
+    install:
+      packages:
+        - git
+        - ripgrep
+        - fd-find
+        - fzf
+        - bat
+        - zoxide
+        - eza
+        - tmux
+        - neovim
+        - direnv
+        - mold
+        - wl-clipboard
+        - distrobox
+        - podman
