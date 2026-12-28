@@ -1,0 +1,58 @@
+#!/usr/bin/env bash
+# Dotline OS — Selective GrapheneOS hardened_malloc Launcher
+# Applies hardened_malloc per-process for browsers, parsers, and network tools
+# without penalizing AAA games or Wine/Proton allocators.
+set -euo pipefail
+
+if [[ "$#" -eq 0 ]]; then
+  printf 'Usage: dotline-harden [--strict] <command> [args...]\n' >&2
+  exit 2
+fi
+
+STRICT=0
+if [[ "$1" == "--strict" ]]; then
+  STRICT=1
+  shift
+fi
+
+if [[ "$#" -eq 0 ]]; then
+  printf 'Usage: dotline-harden [--strict] <command> [args...]\n' >&2
+  exit 2
+fi
+
+HM_LIB=""
+if [[ "$STRICT" -eq 1 ]]; then
+  CANDIDATES=(
+    /usr/lib64/libhardened_malloc.so
+    /usr/lib/libhardened_malloc.so
+    /usr/lib64/libhardened_malloc-light.so
+    /usr/lib/libhardened_malloc-light.so
+  )
+else
+  CANDIDATES=(
+    /usr/lib64/libhardened_malloc-light.so
+    /usr/lib/libhardened_malloc-light.so
+    /usr/lib64/libhardened_malloc.so
+    /usr/lib/libhardened_malloc.so
+  )
+fi
+
+for lib in "${CANDIDATES[@]}"; do
+  if [[ -r "$lib" ]]; then
+    HM_LIB="$lib"
+    break
+  fi
+done
+
+if [[ -z "$HM_LIB" ]]; then
+  printf 'dotline-harden: hardened_malloc library not found; running unmodified.\n' >&2
+  exec "$@"
+fi
+
+if [[ -n "${LD_PRELOAD:-}" ]]; then
+  export LD_PRELOAD="${HM_LIB}:${LD_PRELOAD}"
+else
+  export LD_PRELOAD="${HM_LIB}"
+fi
+
+exec "$@"

@@ -1,0 +1,39 @@
+---
+# yaml-language-server: $schema=https://schema.blue-build.org/recipe-v1.json
+name: dotline-vault
+description: >
+  Dotline OS maximum-hardening image inspired by secureblue: global
+  hardened_malloc, ia32_emulation=0, nosmt=force, lockdown=confidentiality,
+  and strict ptrace/sysrq controls. Not intended for 32-bit Steam/Wine games.
+
+base-image: ghcr.io/blue-build/base-images/fedora-kinoite
+image-version: 45
+
+modules:
+  - from-file: common/base-tuning.yml
+  - from-file: common/security-common.yml
+  - from-file: common/ui-dotline.yml
+
+  - type: script
+    scripts:
+      - setup-vault.sh
+
+  - type: kargs
+    arch: x86_64
+    kargs:
+      - lockdown=confidentiality
+      - kexec_load_disabled=1
+      - intel_iommu=on
+      - amd_iommu=on
+      - iommu=force
+      - lsm=landlock,lockdown,yama,integrity,selinux,bpf
+      - page_alloc.shuffle=1
+      - slab_nomerge
+      - vsyscall=none
+      - init_on_alloc=1
+      - init_on_free=1
+      - pti=on
+      - ia32_emulation=0
+      - nosmt=force
+
+  - type: signing

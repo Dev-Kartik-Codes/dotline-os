@@ -1,0 +1,13 @@
+[Plugins]
+blurEnabled=false
+contrastEnabled=false
+translucencyEnabled=false
+fadingpopupsEnabled=true
+scaleEnabled=true
+
+[Windows]
+BorderSize=Tiny
+AllowTearing=true
+
+[Wayland]
+EnablePrimarySelection=true

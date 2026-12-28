@@ -1,0 +1,31 @@
+---
+# yaml-language-server: $schema=https://schema.blue-build.org/recipe-v1.json
+name: dotline-core-nvidia
+description: >
+  Dotline OS flagship image built on Fedora Kinoite 45 with NVIDIA Open kernel
+  modules (VK_NV_low_latency rev 2 / Reflex, explicit sync, HDR/VRR).
+
+base-image: ghcr.io/blue-build/base-images/fedora-kinoite-nvidia-open
+image-version: 45
+
+modules:
+  - from-file: common/base-tuning.yml
+  - from-file: common/security-common.yml
+  - from-file: common/gaming-common.yml
+  - from-file: common/ui-dotline.yml
+
+  - type: kargs
+    arch: x86_64
+    kargs:
+      - lockdown=integrity
+      - kexec_load_disabled=1
+      - intel_iommu=on
+      - amd_iommu=on
+      - iommu=force
+      - lsm=landlock,lockdown,yama,integrity,selinux,bpf
+      - page_alloc.shuffle=1
+      - slab_nomerge
+      - vsyscall=none
+      - init_on_alloc=1
+
+  - type: signing

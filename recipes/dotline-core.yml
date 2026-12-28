@@ -1,0 +1,34 @@
+---
+# yaml-language-server: $schema=https://schema.blue-build.org/recipe-v1.json
+name: dotline-core
+description: >
+  Dotline OS flagship image: stripped Wayland KDE Plasma 6.8, Nothing-inspired
+  monochrome UI with Doto display typography, low-RAM zram tuning, tiered
+  security, and signed-kernel EAC Linux v2 readiness.
+
+base-image: ghcr.io/blue-build/base-images/fedora-kinoite
+image-version: 45
+
+modules:
+  - from-file: common/base-tuning.yml
+  - from-file: common/security-common.yml
+  - from-file: common/gaming-common.yml
+  - from-file: common/ui-dotline.yml
+
+  - type: kargs
+    arch: x86_64
+    kargs:
+      # Signed-kernel EAC Linux v2 & DMA defense invariants
+      - lockdown=integrity
+      - kexec_load_disabled=1
+      - intel_iommu=on
+      - amd_iommu=on
+      - iommu=force
+      - lsm=landlock,lockdown,yama,integrity,selinux,bpf
+      # Low-cost kernel exploit mitigations (<1% typical overhead)
+      - page_alloc.shuffle=1
+      - slab_nomerge
+      - vsyscall=none
+      - init_on_alloc=1
+
+  - type: signing

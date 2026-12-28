@@ -1,0 +1,27 @@
+---
+# yaml-language-server: $schema=https://schema.blue-build.org/module-list-v1.json
+# Shared security baseline inspired by secureblue without breaking everyday usability.
+# NOTE: usbguard is intentionally NOT auto-enabled at boot until the user generates
+# /etc/usbguard/rules.conf (auto-enabling with no policy would lock out USB keyboards!).
+modules:
+  - type: dnf
+    repos:
+      cleanup: true
+      copr:
+        - secureblue/packages
+    install:
+      packages:
+        - hardened_malloc
+        - with-standard-malloc
+        - usbguard
+        - chrony
+        - unbound
+        - run0edit
+
+  - type: systemd
+    system:
+      enabled:
+        - chronyd.service
+        - firewalld.service
+        - systemd-resolved.service
+        - systemd-oomd.service

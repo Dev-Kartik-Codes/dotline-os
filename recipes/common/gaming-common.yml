@@ -1,0 +1,18 @@
+---
+# yaml-language-server: $schema=https://schema.blue-build.org/module-list-v1.json
+# Shared high-end gaming stack: sched_ext BPF schedulers, GameMode, Gamescope, MangoHud.
+# NTSYNC kernel driver (/dev/ntsync) is autoloaded via /etc/modules-load.d/ntsync.conf.
+modules:
+  - type: dnf
+    repos:
+      cleanup: true
+      copr:
+        - bieszczaders/kernel-cachyos-addons
+    install:
+      packages:
+        - gamescope
+        - gamemode
+        - mangohud
+        - scx-scheds
+        - scx-tools
+        - scxctl

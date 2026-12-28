@@ -1,0 +1,33 @@
+---
+# yaml-language-server: $schema=https://schema.blue-build.org/recipe-v1.json
+name: dotline-turbo
+description: >
+  Dotline OS max-speed image with kernel-cachyos-lto (BORE, x86-64-v3) for
+  heavy compute, low-spec 4-8 GB laptops, and single-player gaming.
+  Not compatible with Easy Anti-Cheat Linux v2 or BlueBuild akmods.
+
+base-image: ghcr.io/blue-build/base-images/fedora-kinoite
+image-version: 45
+
+modules:
+  - from-file: common/base-tuning.yml
+  - from-file: common/security-common.yml
+  - from-file: common/gaming-common.yml
+  - from-file: common/ui-dotline.yml
+
+  - type: script
+    scripts:
+      - swap-kernel-cachyos.sh
+
+  - type: kargs
+    arch: x86_64
+    kargs:
+      - lsm=landlock,lockdown,yama,integrity,selinux,bpf
+      - page_alloc.shuffle=1
+      - slab_nomerge
+      - vsyscall=none
+      # Avoid GPU coherent allocation overhead noted in NVIDIA tuning docs
+      - init_on_alloc=0
+      - split_lock_detect=off
+
+  - type: signing

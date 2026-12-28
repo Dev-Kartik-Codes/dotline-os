@@ -1,0 +1,18 @@
+{
+  "KPlugin": {
+    "Authors": [
+      {
+        "Name": "Dotline OS Project"
+      }
+    ],
+    "Category": "Date and Time",
+    "Description": "Minimal dot-matrix desktop clock rendered natively with the Doto OFL variable typeface.",
+    "Icon": "preferences-system-time",
+    "Id": "org.dotline.dotclock",
+    "License": "GPL-3.0-or-later",
+    "Name": "Dotline Dot Clock",
+    "Version": "1.0.0"
+  },
+  "KPackageStructure": "Plasma/Applet",
+  "X-Plasma-API-Minimum-Version": "6.0"
+}
