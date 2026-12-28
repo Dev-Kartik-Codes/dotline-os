@@ -24,6 +24,8 @@ for desktop in \
     if ! grep -q '^Hidden=' "$AUTOSTART_DIR/$desktop"; then
       printf '\nHidden=true\n' >> "$AUTOSTART_DIR/$desktop"
     fi
+  elif [[ -f "/usr/share/autostart/$desktop" ]]; then
+    printf '[Desktop Entry]\nHidden=true\n' > "$AUTOSTART_DIR/$desktop"
   fi
 done
 

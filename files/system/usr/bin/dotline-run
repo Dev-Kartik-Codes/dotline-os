@@ -1,11 +1,16 @@
 #!/usr/bin/env bash
 # Dotline OS — Lightweight Sandbox Wrapper (Bubblewrap)
 # Runs untrusted CLI tools or local binaries with dropped capabilities,
-# isolated /tmp, read-only /usr, and optional network removal.
+# isolated /tmp, read-only /usr, explicit bind validation, and optional network removal.
 set -euo pipefail
 
 UNSHARE_NET=0
-ALLOW_DIR=""
+ALLOW_RW=""
+ALLOW_RO=""
+
+usage() {
+  printf 'Usage: dotline-run [--offline] [--rw <dir>] [--ro <dir>] [--] <command> [args...]\n'
+}
 
 while [[ "$#" -gt 0 ]]; do
   case "$1" in
@@ -18,7 +23,15 @@ while [[ "$#" -gt 0 ]]; do
         printf 'dotline-run: --rw requires a directory path\n' >&2
         exit 2
       fi
-      ALLOW_DIR="$2"
+      ALLOW_RW="$2"
+      shift 2
+      ;;
+    --ro)
+      if [[ "$#" -lt 2 ]]; then
+        printf 'dotline-run: --ro requires a directory path\n' >&2
+        exit 2
+      fi
+      ALLOW_RO="$2"
       shift 2
       ;;
     --)
@@ -26,7 +39,7 @@ while [[ "$#" -gt 0 ]]; do
       break
       ;;
     -h|--help)
-      printf 'Usage: dotline-run [--offline] [--rw <dir>] [--] <command> [args...]\n'
+      usage
       exit 0
       ;;
     *)
@@ -36,8 +49,30 @@ while [[ "$#" -gt 0 ]]; do
 done
 
 if [[ "$#" -eq 0 ]]; then
-  printf 'Usage: dotline-run [--offline] [--rw <dir>] [--] <command> [args...]\n' >&2
+  usage >&2
   exit 2
+fi
+
+WORKDIR="/home/sandbox"
+BIND_ARGS=()
+if [[ -n "$ALLOW_RO" ]]; then
+  if [[ ! -e "$ALLOW_RO" ]]; then
+    printf 'dotline-run: --ro path does not exist: %s\n' "$ALLOW_RO" >&2
+    exit 2
+  fi
+  REAL_RO="$(realpath -- "$ALLOW_RO")"
+  BIND_ARGS+=(--ro-bind "$REAL_RO" "$REAL_RO")
+  WORKDIR="$REAL_RO"
+fi
+
+if [[ -n "$ALLOW_RW" ]]; then
+  if [[ ! -e "$ALLOW_RW" ]]; then
+    printf 'dotline-run: --rw path does not exist: %s\n' "$ALLOW_RW" >&2
+    exit 2
+  fi
+  REAL_RW="$(realpath -- "$ALLOW_RW")"
+  BIND_ARGS+=(--bind "$REAL_RW" "$REAL_RW")
+  WORKDIR="$REAL_RW"
 fi
 
 if ! command -v bwrap >/dev/null 2>&1; then
@@ -77,11 +112,5 @@ if [[ "$UNSHARE_NET" -eq 1 ]]; then
   ARGS+=(--unshare-net)
 fi
 
-if [[ -n "$ALLOW_DIR" ]]; then
-  REAL_DIR="$(realpath -- "$ALLOW_DIR")"
-  ARGS+=(--bind "$REAL_DIR" "$REAL_DIR" --chdir "$REAL_DIR")
-else
-  ARGS+=(--chdir /home/sandbox)
-fi
-
+ARGS+=("${BIND_ARGS[@]}" --chdir "$WORKDIR")
 exec bwrap "${ARGS[@]}" -- "$@"

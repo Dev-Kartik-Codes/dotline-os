@@ -14,7 +14,8 @@ dotline-ergonomics dotline   # Balanced Dotline hybrid (default)
 - **Dotline Lite (`labwc`):** Ultra-fast monochrome desktop (~80–150 MB idle) with zero animations:
   - `Alt+Space` or `Super+Space` — Spotlight command palette (`fuzzel`)
   - `Super+Return` or `Ctrl+Alt+T` — Instant void-black `foot` terminal
-  - `Super+Left` / `Super+Right` / `Super+Up` — Half-screen tiling & maximize
+  - `Super+Left` / `Right` / `Up` / `Down` — Half & quadrant screen tiling (`combine="yes"`)
+  - `Super+M` — Maximize / restore window
   - `Super+L` — Instant `swaylock`
   - `Print` — Region screenshot straight to clipboard (`grim` + `slurp` + `wl-copy`)
 

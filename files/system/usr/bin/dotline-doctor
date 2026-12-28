@@ -1,14 +1,20 @@
 #!/usr/bin/env bash
-# Dotline OS — Hardware & Micro-Optimization Doctor
-# Reports CPU x86-64 microarchitecture level, recommends the optimal Dotline image,
-# and verifies kernel/memory/I/O/developer/gaming tuning on the running machine.
+# Dotline OS — Hardware, Performance & 2026 CVE Security Doctor
+# Supports human-readable output and `--json` for CI / benchmark comparison.
 set -euo pipefail
 
-printf '=== Dotline OS Doctor ===\n'
-printf 'Kernel : %s\n' "$(uname -r)"
-printf 'Arch   : %s\n\n' "$(uname -m)"
+JSON_MODE=0
+if [[ "${1:-}" == "--json" ]]; then
+  JSON_MODE=1
+fi
 
-# Detect x86-64 microarchitecture level (v1 / v2 / v3 / v4) from /proc/cpuinfo
+read_first() {
+  local path="$1"
+  if [[ -r "$path" ]]; then
+    head -n1 "$path" 2>/dev/null || true
+  fi
+}
+
 detect_x86_level() {
   local flags
   flags="$(grep -m1 '^flags' /proc/cpuinfo 2>/dev/null || true)"
@@ -26,33 +32,99 @@ detect_x86_level() {
   printf '%s' "$level"
 }
 
-if [[ "$(uname -m)" == "x86_64" ]]; then
-  lvl="$(detect_x86_level)"
-  printf 'CPU ISA Level : x86-64-v%s\n' "$lvl"
-  if [[ "$lvl" -le 2 ]]; then
-    printf 'Recommended   : dotline-legacy (x86-64-v2 safe kernel-cachyos-lts + lz4 zram + Dotline Lite)\n'
+ver_ge() {
+  # Returns 0 if version $1 >= $2 using sort -V
+  local a="$1" b="$2"
+  [[ "$(printf '%s\n%s\n' "$b" "$a" | sort -V | head -n1)" == "$b" ]]
+}
+
+SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
+KERNEL="$(uname -r)"
+ARCH="$(uname -m)"
+ISA_LEVEL="n/a"
+RECOMMENDED="dotline-core"
+if [[ "$ARCH" == "x86_64" ]]; then
+  ISA_LEVEL="x86-64-v$(detect_x86_level)"
+  if [[ "$(detect_x86_level)" -le 2 ]]; then
+    RECOMMENDED="dotline-legacy"
   else
-    printf 'Recommended   : dotline-core (EAC v2 + daily) or dotline-turbo (x86-64-v3 CachyOS LTO)\n'
+    RECOMMENDED="dotline-core (or dotline-turbo for single-player/compute)"
   fi
 fi
 
-# Memory & zram
-printf '\n--- Memory & zram ---\n'
-free -h || true
-if [[ -r /sys/block/zram0/comp_algorithm ]]; then
-  printf 'zram0 algo    : %s\n' "$(cat /sys/block/zram0/comp_algorithm)"
+SWAPPINESS="$(read_first /proc/sys/vm/swappiness)"
+DIRTY_BYTES="$(read_first /proc/sys/vm/dirty_bytes)"
+DIRTY_BG_BYTES="$(read_first /proc/sys/vm/dirty_background_bytes)"
+MAX_MAP_COUNT="$(read_first /proc/sys/vm/max_map_count)"
+INOTIFY_WATCHES="$(read_first /proc/sys/fs/inotify/max_user_watches)"
+MGLRU="$(read_first /sys/kernel/mm/lru_gen/enabled)"
+THP="$(read_first /sys/kernel/mm/transparent_hugepage/enabled)"
+TCP_CC="$(read_first /proc/sys/net/ipv4/tcp_congestion_control)"
+QDISC="$(read_first /proc/sys/net/core/default_qdisc)"
+GOV="$(read_first /sys/devices/system/cpu/cpu0/cpufreq/scaling_governor)"
+EPP="$(read_first /sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference)"
+ZRAM_ALGO="$(read_first /sys/block/zram0/comp_algorithm)"
+ULIMIT_N="$(ulimit -n)"
+
+# 2026 CVE package gates
+FLATPAK_VER=""
+FLATPAK_OK="unknown"
+if command -v flatpak >/dev/null 2>&1; then
+  FLATPAK_VER="$(flatpak --version 2>/dev/null | awk '{print $2}' || true)"
+  if [[ -n "$FLATPAK_VER" ]]; then
+    if ver_ge "$FLATPAK_VER" "1.16.4"; then FLATPAK_OK="pass"; else FLATPAK_OK="fail"; fi
+  fi
 fi
-printf 'swappiness    : %s\n' "$(cat /proc/sys/vm/swappiness 2>/dev/null || echo n/a)"
-printf 'max_map_count : %s\n' "$(cat /proc/sys/vm/max_map_count 2>/dev/null || echo n/a)"
-printf 'MGLRU         : %s\n' "$(cat /sys/kernel/mm/lru_gen/enabled 2>/dev/null || echo n/a)"
-printf 'THP           : %s\n' "$(cat /sys/kernel/mm/transparent_hugepage/enabled 2>/dev/null || echo n/a)"
 
-# Developer limits
-printf '\n--- Developer Limits ---\n'
-printf 'inotify watch : %s\n' "$(cat /proc/sys/fs/inotify/max_user_watches 2>/dev/null || echo n/a)"
-printf 'ulimit -n     : %s\n' "$(ulimit -n)"
+BOOTC_VER=""
+BOOTC_OK="unknown"
+if command -v bootc >/dev/null 2>&1; then
+  BOOTC_VER="$(bootc --version 2>/dev/null | awk '{print $2}' || true)"
+  if [[ -n "$BOOTC_VER" ]]; then
+    if ver_ge "$BOOTC_VER" "1.17.5"; then BOOTC_OK="pass"; else BOOTC_OK="fail"; fi
+  fi
+fi
 
-# Block I/O schedulers
+if [[ "$JSON_MODE" -eq 1 ]]; then
+  python3 - "$KERNEL" "$ARCH" "$ISA_LEVEL" "$RECOMMENDED" \
+    "$SWAPPINESS" "$DIRTY_BG_BYTES" "$DIRTY_BYTES" "$MAX_MAP_COUNT" \
+    "$INOTIFY_WATCHES" "$ULIMIT_N" "$MGLRU" "$THP" "$ZRAM_ALGO" \
+    "$TCP_CC" "$QDISC" "$GOV" "$EPP" \
+    "$FLATPAK_VER" "$FLATPAK_OK" "$BOOTC_VER" "$BOOTC_OK" << 'PYEOF'
+import json, sys
+keys = [
+    "kernel", "arch", "isa_level", "recommended_profile",
+    "vm_swappiness", "vm_dirty_background_bytes", "vm_dirty_bytes", "vm_max_map_count",
+    "fs_inotify_max_user_watches", "ulimit_nofile", "mglru", "thp", "zram_algo",
+    "tcp_congestion_control", "default_qdisc", "cpu_governor", "cpu_epp",
+    "flatpak_version", "cve_2026_34078_flatpak", "bootc_version", "cve_2026_137035_bootc",
+]
+print(json.dumps(dict(zip(keys, sys.argv[1:])), indent=2))
+PYEOF
+  exit 0
+fi
+
+printf '=== Dotline OS Doctor ===\n'
+printf 'Kernel        : %s\n' "$KERNEL"
+printf 'Arch          : %s\n' "$ARCH"
+printf 'CPU ISA Level : %s\n' "$ISA_LEVEL"
+printf 'Recommended   : %s\n' "$RECOMMENDED"
+
+printf '\n--- Memory, zram & Storage ---\n'
+free -h || true
+printf 'zram0 algo    : %s\n' "${ZRAM_ALGO:-n/a}"
+printf 'swappiness    : %s\n' "${SWAPPINESS:-n/a}"
+printf 'dirty bytes   : bg=%s / hard=%s\n' "${DIRTY_BG_BYTES:-n/a}" "${DIRTY_BYTES:-n/a}"
+printf 'max_map_count : %s\n' "${MAX_MAP_COUNT:-n/a}"
+printf 'MGLRU         : %s\n' "${MGLRU:-n/a}"
+printf 'THP           : %s\n' "${THP:-n/a}"
+
+printf '\n--- CPU, Network & Dev Limits ---\n'
+printf 'CPU gov / EPP : %s / %s\n' "${GOV:-n/a}" "${EPP:-n/a}"
+printf 'TCP CC / qdisc: %s / %s\n' "${TCP_CC:-n/a}" "${QDISC:-n/a}"
+printf 'inotify watch : %s\n' "${INOTIFY_WATCHES:-n/a}"
+printf 'ulimit -n     : %s\n' "$ULIMIT_N"
+
 printf '\n--- Block I/O Schedulers ---\n'
 for q in /sys/block/*/queue/scheduler; do
   if [[ -r "$q" ]]; then
@@ -63,8 +135,13 @@ for q in /sys/block/*/queue/scheduler; do
   fi
 done
 
-# Gaming & Anti-Cheat check (non-fatal)
+printf '\n--- 2026 Security CVE Gates ---\n'
+printf 'Flatpak >= 1.16.4 (CVE-2026-34078)       : %s (%s)\n' "$FLATPAK_OK" "${FLATPAK_VER:-not installed}"
+printf 'bootc   >= 1.17.5 (CVE-2026-137035/36)   : %s (%s)\n' "$BOOTC_OK" "${BOOTC_VER:-not installed}"
+
 printf '\n'
 if command -v dotline-check-anticheat >/dev/null 2>&1; then
   dotline-check-anticheat || true
+elif [[ -x "$SCRIPT_DIR/dotline-check-anticheat" ]]; then
+  "$SCRIPT_DIR/dotline-check-anticheat" || true
 fi

@@ -2,8 +2,11 @@
 OutlineIntensity=OutlineMedium
 ShadowSize=ShadowNone
 ShadowStrength=0
-CornerRadius=0
 
 [Style]
 MenuOpacity=100
 WindowDragMode=WD_MINIMAL
+
+[Windeco]
+BorderSize=Tiny
+DrawBorderOnMaximizedWindows=false

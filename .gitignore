@@ -6,3 +6,6 @@ cosign.private
 *.qcow2
 *.raw
 .DS_Store
+.pytest_cache/
+__pycache__/
+dotline-bench-*.json
