@@ -414,7 +414,7 @@ def test_offline_bootc_iso_contract() -> None:
 
     wf = yaml.safe_load((REPO / ".github/workflows/build-offline-iso.yml").read_text(encoding="utf-8"))
     step_text = (REPO / ".github/workflows/build-offline-iso.yml").read_text(encoding="utf-8")
-    assert "osbuild/image-builder-action@v1" in step_text
+    assert "osbuild/image-builder-action@a56f95dd77327e604a4f4d9fc06a9641313fda36" in step_text
     assert "image_type: bootc-generic-iso" in step_text
     assert "bootc_default_fs: btrfs" in step_text
     assert "iso-45-offline" in step_text
