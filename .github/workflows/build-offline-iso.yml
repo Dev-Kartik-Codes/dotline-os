@@ -79,6 +79,10 @@ jobs:
           else
             echo "ISO_LABEL=DOTLINE-${SUFFIX^^}-45" >> "$GITHUB_ENV"
           fi
+          if ! command -v podman >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq podman
+          fi
           echo "$GH_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 
       - name: Build and push Dotline OS installer environment container
@@ -94,7 +98,8 @@ jobs:
           df -h /
 
       - name: Build offline bootc-generic-iso with osbuild/image-builder-action
-        uses: osbuild/image-builder-action@v1
+        # Pinned to main HEAD because osbuild/image-builder-action has no v1 tag yet
+        uses: osbuild/image-builder-action@a56f95dd77327e604a4f4d9fc06a9641313fda36
         with:
           image_type: bootc-generic-iso
           bootc_ref: ${{ env.INSTALLER_REF }}
@@ -351,7 +356,7 @@ jobs:
               --prerelease \
               --title "Dotline OS 45 — Offline Installer ISO (osbuild bootc-generic-iso)" \
               --notes "$(cat <<'EOF'
-          Full **offline** installer ISO built with **`osbuild/image-builder-action@v1`** (`bootc-generic-iso`), embedding the complete `ghcr.io/dev-kartik-codes/<profile>:45` image inside `/LiveOS/squashfs.img` (`/var/lib/containers/storage`).
+          Full **offline** installer ISO built with **`osbuild/image-builder-action`** (`bootc-generic-iso`), embedding the complete `ghcr.io/dev-kartik-codes/<profile>:45` image inside `/LiveOS/squashfs.img` (`/var/lib/containers/storage`).
 
           > The existing `iso-45` netinstall release remains available until this offline ISO is verified end-to-end in VirtualBox.
 
