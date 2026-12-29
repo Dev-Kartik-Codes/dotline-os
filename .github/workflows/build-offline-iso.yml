@@ -31,7 +31,9 @@ concurrency:
 jobs:
   build-offline:
     name: Build Offline ISO (${{ inputs.profile }})
-    runs-on: ubuntu-latest
+    # Pinned to ubuntu-24.04 (kernel 6.17): ubuntu-26.04 (kernel 7.0) hits
+    # osbuild/osbuild#2579 (MountGuard EACCES on /run/osbuild/containers/storage).
+    runs-on: ubuntu-24.04
     timeout-minutes: 90
     env:
       PROFILE: ${{ inputs.profile }}
