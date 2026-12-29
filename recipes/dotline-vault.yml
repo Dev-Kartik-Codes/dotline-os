@@ -1,10 +1,7 @@
 ---
 # yaml-language-server: $schema=https://schema.blue-build.org/recipe-v1.json
 name: dotline-vault
-description: >
-  Dotline OS maximum-hardening image inspired by secureblue: global
-  hardened_malloc, ia32_emulation=0, nosmt=force, lockdown=confidentiality,
-  and strict ptrace/sysrq controls. Not intended for 32-bit Steam/Wine games.
+description: "Dotline OS maximum-hardening image inspired by secureblue: global hardened_malloc, ia32_emulation=0, nosmt=force, lockdown=confidentiality, and strict ptrace/sysrq controls. Not intended for 32-bit Steam/Wine games."
 
 base-image: ghcr.io/blue-build/base-images/fedora-kinoite
 image-version: 45

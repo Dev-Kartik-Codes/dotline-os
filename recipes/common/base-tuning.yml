@@ -34,4 +34,3 @@ modules:
         # Prevent boot stalls waiting for DHCP/Wi-Fi before showing login
         - NetworkManager-wait-online.service
         - ModemManager.service
-        - abrtd.service

@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# Dotline OS — Unified Control Center (CLI + Interactive Menu)
+# Zero-dependency control surface for Security, Gaming, Performance, Ergonomics & Dev.
+set -euo pipefail
+
+run_doctor()     { dotline-doctor; }
+run_anticheat()  { dotline-check-anticheat || true; }
+run_ergonomics() {
+  local p="${1:-}"
+  if [[ -z "$p" ]]; then
+    printf 'Choose profile (macos / windows / dotline): '
+    read -r p
+  fi
+  dotline-ergonomics "$p"
+}
+run_sched() {
+  local s="${1:-}"
+  if [[ -z "$s" ]]; then
+    printf 'Choose scheduler (lavd / rusty / bpfland / stop): '
+    read -r s
+  fi
+  if ! command -v scxctl >/dev/null 2>&1; then
+    printf 'scxctl is not installed on this image profile.\n' >&2
+    return 1
+  fi
+  if [[ "$s" == "stop" ]]; then
+    scxctl stop
+  else
+    scxctl switch --sched "$s"
+  fi
+}
+run_usbguard_guide() {
+  cat << 'EOF'
+=== USBGuard Safe First-Time Setup ===
+Do NOT enable usbguard until a policy exists, or your keyboard/mouse will be blocked!
+
+  1. Plug in your trusted keyboard, mouse, and USB devices.
+  2. Run:
+       sudo usbguard generate-policy | sudo tee /etc/usbguard/rules.conf
+  3. Inspect /etc/usbguard/rules.conf, then enable:
+       sudo systemctl enable --now usbguard
+  4. Approve newly plugged devices later with:
+       usbguard list-devices
+       sudo usbguard allow-device <id>
+EOF
+}
+run_dev_list() { dotline-dev list; }
+
+usage() {
+  cat << 'EOF'
+Usage: dotline-ctl [command]
+
+  status              Run full Dotline Doctor (CPU ISA, memory, I/O, CVE gates, EAC v2)
+  anticheat           Run Easy Anti-Cheat Linux v2 readiness audit
+  ergonomics [mode]   Switch muscle memory: macos | windows | dotline
+  sched [name]        Switch BPF scheduler: lavd | rusty | bpfland | stop
+  usbguard            Show safe USBGuard first-time enrollment instructions
+  dev                 List rootless Distrobox developer containers
+  (no args)           Open interactive Dotline Control menu
+EOF
+}
+
+interactive_menu() {
+  while true; do
+    cat << 'EOF'
+
+┌──────────────────────────────────────────┐
+│ ●  DOTLINE OS CONTROL CENTER             │
+├──────────────────────────────────────────┤
+│ 1. System & Security Audit (doctor)      │
+│ 2. Gaming / EAC Linux v2 Audit           │
+│ 3. Switch Ergonomics (macOS/Win/Dotline) │
+│ 4. Switch CPU Scheduler (sched_ext)      │
+│ 5. USBGuard Safe Setup Guide             │
+│ 6. Developer Containers (dotline-dev)    │
+│ q. Quit                                  │
+└──────────────────────────────────────────┘
+EOF
+    printf 'Select option: '
+    read -r choice || break
+    case "$choice" in
+      1) run_doctor ;;
+      2) run_anticheat ;;
+      3) run_ergonomics ;;
+      4) run_sched ;;
+      5) run_usbguard_guide ;;
+      6) run_dev_list ;;
+      q|Q) break ;;
+      *) printf 'Unknown option: %s\n' "$choice" ;;
+    esac
+  done
+}
+
+case "${1:-}" in
+  "")           interactive_menu ;;
+  status)       run_doctor ;;
+  anticheat)    run_anticheat ;;
+  ergonomics)   run_ergonomics "${2:-}" ;;
+  sched)        run_sched "${2:-}" ;;
+  usbguard)     run_usbguard_guide ;;
+  dev)          run_dev_list ;;
+  -h|--help|help) usage ;;
+  *)            usage >&2; exit 2 ;;
+esac

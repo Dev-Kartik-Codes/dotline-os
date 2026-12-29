@@ -49,6 +49,11 @@ cosign verify --key cosign.pub ghcr.io/dev-kartik-codes/dotline-core:45
 
 *(Replace `dotline-core` with `dotline-core-nvidia`, `dotline-turbo`, `dotline-legacy`, or `dotline-vault` as detected by `dotline-doctor`.)*
 
+## Verified Live Image Versions (`dotline-core:45`, Dec 28, 2026)
+- **Base:** Fedora 45.20261228.0 (Kinoite), **Kernel `7.3.11-300.fc45.x86_64`** (with `ntsync.ko.xz`)
+- **Desktop:** KDE Plasma **`6.8.4`**, `labwc` **`0.20.2`**, Mesa **`26.3.3`**, `gamescope` **`3.16.31`**, `scx-scheds` **`1.1.5`**, `mold` **`2.41.0`**, `foot` **`1.29.0`**
+- **Security gates:** `Flatpak 1.18.6` (**`CVE-2026-34078` patched**); `hardened_malloc` light & strict verified loadable. Note: base Fedora 45 currently ships **`bootc 1.17.1`** (safe on standard `ostree` boots; upgrade to `bootc >= 1.17.5` before enabling sealed `composefs` UKI boots for `CVE-2026-137035/36`).
+
 ## Typography & Licensing
 - **Apache-2.0** (repository & scripts) / **GPL-3.0-or-later** (Plasma theme, LookAndFeel, applet).
 - **Zero proprietary Nothing assets:** Uses **`Doto`** by Oliver Lalan (**SIL OFL 1.1**, bundled in `files/system/usr/share/fonts/doto/`), **`Inter`**, and **`JetBrains Mono`**.

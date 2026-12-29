@@ -49,6 +49,7 @@ def test_all_recipes_valid_and_pinned() -> None:
         assert "image-version: latest" not in raw
         data = yaml.safe_load(raw)
         assert data["image-version"] == 45
+        assert "\n" not in data["description"], f"{name} description must be single-line for BlueBuild LABEL"
         from_files = [m["from-file"] for m in data["modules"] if "from-file" in m]
         for rel in from_files:
             assert (RECIPES / rel).is_file(), f"{name} references missing {rel}"
@@ -300,3 +301,60 @@ def test_dotline_harden_behavior() -> None:
     assert subprocess.run([str(BIN / "dotline-harden"), "--strict"], capture_output=True).returncode == 2
     ok = subprocess.run([str(BIN / "dotline-harden"), "true"], capture_output=True)
     assert ok.returncode == 0
+
+
+def test_plasma_layout_and_sddm_qt6_theme() -> None:
+    layout = (
+        REPO
+        / "files/system/usr/share/plasma/look-and-feel/org.dotline.desktop/contents/layouts/org.kde.plasma.desktop-layout.js"
+    ).read_text(encoding="utf-8")
+    assert 'panel.location = "top"' in layout
+    assert "panel.height = 28" in layout
+    assert "org.dotline.dotclock" in layout
+    assert layout.count("{") == layout.count("}")
+    assert layout.count("(") == layout.count(")")
+
+    sddm_conf = (REPO / "files/system/etc/sddm.conf.d/10-dotline.conf").read_text(encoding="utf-8")
+    assert "Current=dotline" in sddm_conf
+
+    meta = (REPO / "files/system/usr/share/sddm/themes/dotline/metadata.desktop").read_text(encoding="utf-8")
+    assert "QtVersion=6" in meta
+    assert "Theme-Id=dotline" in meta
+
+    qml = (REPO / "files/system/usr/share/sddm/themes/dotline/Main.qml").read_text(encoding="utf-8")
+    assert "import QtQuick\n" in qml
+    assert "TextField" not in qml
+    assert "import SddmComponents" not in qml
+    assert 'font.family: "Doto"' in qml
+    assert qml.count("{") == qml.count("}")
+    assert qml.count("(") == qml.count(")")
+
+
+def test_dotline_ctl_and_iso_config(tmp_path: pathlib.Path) -> None:
+    assert subprocess.run([str(BIN / "dotline-ctl"), "--help"], capture_output=True).returncode == 0
+    ug = subprocess.run([str(BIN / "dotline-ctl"), "usbguard"], check=True, capture_output=True, text=True)
+    assert "generate-policy" in ug.stdout
+    bad = subprocess.run([str(BIN / "dotline-ctl"), "bogus"], capture_output=True)
+    assert bad.returncode == 2
+
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    scx_log = tmp_path / "scx.log"
+    scx = bin_dir / "scxctl"
+    scx.write_text(f"#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> '{scx_log}'\n", encoding="utf-8")
+    scx.chmod(scx.stat().st_mode | stat.S_IXUSR)
+    env = {**os.environ, "PATH": f"{bin_dir}:{os.environ['PATH']}"}
+    subprocess.run([str(BIN / "dotline-ctl"), "sched", "lavd"], check=True, env=env)
+    assert "switch --sched lavd" in scx_log.read_text(encoding="utf-8")
+
+    desktop = (REPO / "files/system/usr/share/applications/dotline-ctl.desktop").read_text(encoding="utf-8")
+    assert "[Desktop Entry]" in desktop and "Exec=foot -e dotline-ctl" in desktop
+
+    disk_toml = (REPO / "iso/dotline-disk.toml").read_text(encoding="utf-8")
+    assert "[[customizations.filesystem]]" in disk_toml
+
+    strip_sh = (REPO / "files/scripts/strip-plasma.sh").read_text(encoding="utf-8")
+    assert "confdir /etc/chrony.d" in strip_sh
+    assert "Dotline OS 45" in strip_sh
+
+

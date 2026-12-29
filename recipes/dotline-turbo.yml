@@ -1,10 +1,7 @@
 ---
 # yaml-language-server: $schema=https://schema.blue-build.org/recipe-v1.json
 name: dotline-turbo
-description: >
-  Dotline OS max-speed image with kernel-cachyos-lto (BORE, x86-64-v3) for
-  heavy compute, low-spec 4-8 GB laptops, and single-player gaming.
-  Not compatible with Easy Anti-Cheat Linux v2 or BlueBuild akmods.
+description: "Dotline OS max-speed image with kernel-cachyos-lto (BORE, x86-64-v3) for heavy compute, low-spec 4-8 GB laptops, and single-player gaming. Not compatible with Easy Anti-Cheat Linux v2 or BlueBuild akmods."
 
 base-image: ghcr.io/blue-build/base-images/fedora-kinoite
 image-version: 45

@@ -1,0 +1,9 @@
+# Dotline OS — bootc-image-builder configuration for ISO / QCOW2 generation
+# Usage: ./scripts/build-iso.sh <oci-image-ref> [iso|qcow2|raw]
+
+[[customizations.filesystem]]
+mountpoint = "/"
+minsize = "20 GiB"
+
+[customizations.kernel]
+append = ""

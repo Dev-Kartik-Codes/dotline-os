@@ -1,10 +1,7 @@
 ---
 # yaml-language-server: $schema=https://schema.blue-build.org/recipe-v1.json
 name: dotline-legacy
-description: >
-  Dotline OS edition for decade-old x86-64-v2 PCs (pre-Haswell / Sandy & Ivy Bridge
-  / older AMD): kernel-cachyos-lts (6.18 LTS), low-CPU lz4 zram, ananicy-cpp, and
-  the ultra-light Dotline Lite (labwc) Wayland session (~80-150 MB idle).
+description: "Dotline OS edition for decade-old x86-64-v2 PCs (pre-Haswell / Sandy & Ivy Bridge / older AMD): kernel-cachyos-lts (6.18 LTS), low-CPU lz4 zram, ananicy-cpp, and the ultra-light Dotline Lite (labwc) Wayland session (~80-150 MB idle)."
 
 base-image: ghcr.io/blue-build/base-images/fedora-kinoite
 image-version: 45

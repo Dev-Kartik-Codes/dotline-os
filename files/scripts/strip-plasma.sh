@@ -37,7 +37,8 @@ for bin in \
   /usr/bin/dotline-game-mode \
   /usr/bin/dotline-dev \
   /usr/bin/dotline-ergonomics \
-  /usr/bin/dotline-doctor; do
+  /usr/bin/dotline-doctor \
+  /usr/bin/dotline-ctl; do
   if [[ -f "$bin" ]]; then
     chmod 0755 "$bin"
   fi
@@ -47,5 +48,26 @@ done
 if command -v fc-cache >/dev/null 2>&1; then
   fc-cache -f /usr/share/fonts/doto || true
 fi
+
+# Activate /etc/chrony.d/10-dotline-nts.conf (Fedora's chrony.conf ignores /etc/chrony.d by default!)
+if [[ -f /etc/chrony.conf ]]; then
+  sed -i 's/^pool 2\.fedora\.pool\.ntp\.org/# &/' /etc/chrony.conf
+  if ! grep -q '^confdir /etc/chrony\.d' /etc/chrony.conf; then
+    printf '\n# Dotline OS NTS authenticated time drop-ins\nconfdir /etc/chrony.d\n' >> /etc/chrony.conf
+  fi
+fi
+
+# Brand os-release cleanly while keeping ID=fedora and VERSION_ID=45 intact for compatibility
+if [[ -f /usr/lib/os-release ]]; then
+  sed -i 's/^PRETTY_NAME=.*/PRETTY_NAME="Dotline OS 45 (Fedora Kinoite Base)"/' /usr/lib/os-release
+  if grep -q '^HOME_URL=' /usr/lib/os-release; then
+    sed -i 's|^HOME_URL=.*|HOME_URL="https://github.com/Dev-Kartik-Codes/dotline-os"|' /usr/lib/os-release
+  else
+    printf 'HOME_URL="https://github.com/Dev-Kartik-Codes/dotline-os"\n' >> /usr/lib/os-release
+  fi
+fi
+
+# Clean build-time runtime directory residue flagged by `bootc container lint`
+rm -rf /run/dnf /run/selinux-policy
 
 echo "[dotline] Plasma strip complete."
