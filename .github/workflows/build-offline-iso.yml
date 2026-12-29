@@ -215,18 +215,34 @@ jobs:
           # Create a separate ephemeral OEMDRV disk containing a test-only Kickstart.
           # The shipped ISO itself stays unmodified and interactive.
           # This Kickstart %includes the exact /usr/share/anaconda/interactive-defaults.ks inside the ISO.
-          mkdir -p /tmp/oemdrv
+          mkdir -p /tmp/oemdrv qemu-logs
           cat > /tmp/oemdrv/ks.cfg <<'EOF'
-          text
+          cmdline
           lang en_US.UTF-8
           keyboard us
           timezone UTC --utc
+          rootpw --lock
+          firstboot --disable
           zerombr
           ignoredisk --only-use=vda
           clearpart --all --initlabel --drives=vda
           autopart --type=btrfs
           user --name=dotlinetest --plaintext --password=dotlinetest --groups=wheel
           %include /usr/share/anaconda/interactive-defaults.ks
+          %pre
+          echo "=== DOTLINE_CI_PRE_STARTED $(date -u +%H:%M:%SZ) ===" > /dev/ttyS0
+          mount | grep -E " / |containers|var/tmp|overlay|squashfs" > /dev/ttyS0 2>&1 || true
+          setsid sh -c '
+            for i in $(seq 1 90); do
+              sleep 15
+              {
+                echo "=== [CI-HB $i] $(date -u +%H:%M:%SZ) ==="
+                df -h / /var/tmp /mnt/sysimage /mnt/sysroot 2>/dev/null || true
+                tail -n 5 /tmp/anaconda.log /tmp/packaging.log /tmp/program.log /tmp/storage.log 2>/dev/null || true
+              } > /dev/ttyS0 2>&1 || true
+            done
+          ' </dev/null >/dev/null 2>&1 &
+          %end
           %post --erroronfail --log=/root/dotline-ci-post.log
           echo "=== DOTLINE_CI_POST_START ==="
           bootc status || true
@@ -262,9 +278,47 @@ jobs:
           if [[ "$VM_MEM_MB" -lt 8192 ]]; then VM_MEM_MB=8192; fi
           echo "Runner MemAvailable=${AVAIL_MB} MiB -> Stage 1 VM RAM=${VM_MEM_MB} MiB"
 
+          screendump_png() {
+            python3 - "$1" <<'PY' || true
+          import socket, struct, sys, time, zlib
+          out_png = sys.argv[1]
+          s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+          s.settimeout(5)
+          s.connect("/tmp/qemu-mon.sock")
+          s.sendall(b"screendump /tmp/stage1.ppm\n")
+          time.sleep(1.5)
+          s.close()
+          with open("/tmp/stage1.ppm", "rb") as f:
+              data = f.read()
+          parts = []
+          i = 0
+          while len(parts) < 4:
+              while data[i:i+1].isspace(): i += 1
+              if data[i:i+1] == b"#":
+                  i = data.index(b"\n", i) + 1
+                  continue
+              j = i
+              while j < len(data) and not data[j:j+1].isspace(): j += 1
+              parts.append(data[i:j])
+              i = j
+          magic, w, h, maxv = parts[0], int(parts[1]), int(parts[2]), int(parts[3])
+          if magic != b"P6" or maxv != 255:
+              raise SystemExit(f"Unsupported PPM: {magic} {maxv}")
+          raw = data[i+1:i+1+w*h*3]
+          scan = b"".join(b"\x00" + raw[y*w*3:(y+1)*w*3] for y in range(h))
+          def chunk(t, b):
+              return struct.pack(">I", len(b)) + t + b + struct.pack(">I", zlib.crc32(t + b) & 0xffffffff)
+          png = b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", struct.pack(">IIBBBBB", w, h, 8, 2, 0, 0, 0)) + chunk(b"IDAT", zlib.compress(scan, 6)) + chunk(b"IEND", b"")
+          with open(out_png, "wb") as f:
+              f.write(png)
+          print(f"Saved {out_png} ({w}x{h}, {len(png)} bytes)")
+          PY
+          }
+
           if [[ "$HAS_KVM" -eq 1 ]]; then
             echo "=== Stage 1: Automated offline install (-nic none) ==="
-            : > /tmp/qemu-install-serial.log
+            : > qemu-logs/qemu-install-serial.log
+            rm -f /tmp/qemu-mon.sock /tmp/stage1.ppm
             qemu-system-x86_64 \
               "${ACCEL_ARGS[@]}" \
               -drive "if=pflash,format=raw,readonly=on,file=${OVMF_CODE}" \
@@ -279,15 +333,22 @@ jobs:
               -drive "file=/tmp/oemdrv.img,if=virtio,format=raw" \
               -vga virtio \
               -display none \
-              -serial file:/tmp/qemu-install-serial.log &
+              -monitor unix:/tmp/qemu-mon.sock,server,nowait \
+              -serial file:qemu-logs/qemu-install-serial.log &
             QEMU_PID=$!
             INSTALL_RC=0
             DEADLINE=$(( $(date +%s) + 900 ))
+            NEXT_SHOT=$(( $(date +%s) + 120 ))
             FATAL_HIT=""
             while kill -0 "$QEMU_PID" 2>/dev/null; do
-              if grep -qE "Freezing execution|Kernel panic|You are in emergency mode|dracut:/#|Kickstart.*Error|Installation.*failed" /tmp/qemu-install-serial.log 2>/dev/null; then
+              if [[ "$(date +%s)" -ge "$NEXT_SHOT" ]]; then
+                screendump_png qemu-logs/stage1-progress.png
+                NEXT_SHOT=$(( $(date +%s) + 120 ))
+              fi
+              if grep -qE "Freezing execution|Kernel panic|You are in emergency mode|dracut:/#|Pane is dead|An unknown error has occurred|Installation failed|overlay.*not supported" qemu-logs/qemu-install-serial.log 2>/dev/null; then
                 FATAL_HIT="fatal"
                 sleep 3
+                screendump_png qemu-logs/stage1-final.png
                 kill "$QEMU_PID" 2>/dev/null || true
                 wait "$QEMU_PID" 2>/dev/null || true
                 INSTALL_RC=99
@@ -295,6 +356,7 @@ jobs:
               fi
               if [[ "$(date +%s)" -ge "$DEADLINE" ]]; then
                 FATAL_HIT="timeout"
+                screendump_png qemu-logs/stage1-final.png
                 kill "$QEMU_PID" 2>/dev/null || true
                 wait "$QEMU_PID" 2>/dev/null || true
                 INSTALL_RC=124
@@ -306,8 +368,12 @@ jobs:
               wait "$QEMU_PID" || INSTALL_RC=$?
             fi
             echo "Stage 1 exit code: ${INSTALL_RC} (${FATAL_HIT:-completed})"
-            echo "=== Install Serial Log (tail 200) ==="
-            tail -n 200 /tmp/qemu-install-serial.log || true
+            echo "=== Target qcow2 size after Stage 1 ==="
+            qemu-img info /tmp/dotline-test.qcow2 || true
+            echo "=== Install Serial Log (tail 250) ==="
+            tail -n 250 qemu-logs/qemu-install-serial.log || true
+            echo "=== Key error/bootc/anaconda lines from full serial log ==="
+            grep -iE "DOTLINE_CI|overlay|bootc|anaconda|error|fail|exception|traceback|no space" qemu-logs/qemu-install-serial.log | tail -n 80 || true
             if [[ "$INSTALL_RC" -ne 0 ]]; then
               echo "ERROR: Offline install did not finish cleanly (rc=${INSTALL_RC}, reason=${FATAL_HIT:-exit})"
               exit 1
@@ -326,13 +392,13 @@ jobs:
               -drive "file=/tmp/dotline-test.qcow2,if=virtio,format=qcow2" \
               -vga virtio \
               -display none \
-              -serial file:/tmp/qemu-boot-serial.log || BOOT_RC=$?
+              -serial file:qemu-logs/qemu-boot-serial.log || BOOT_RC=$?
             echo "Stage 2 exit code: ${BOOT_RC:-0}"
             echo "=== Post-Install Boot Serial Log ==="
-            tail -n 200 /tmp/qemu-boot-serial.log || true
-            grep -q "DOTLINE_INSTALLED_BOOT_OK" /tmp/qemu-boot-serial.log
-            grep -q "${PAYLOAD_REF}" /tmp/qemu-boot-serial.log
-            grep -q "SELINUX=Enforcing" /tmp/qemu-boot-serial.log
+            tail -n 200 qemu-logs/qemu-boot-serial.log || true
+            grep -q "DOTLINE_INSTALLED_BOOT_OK" qemu-logs/qemu-boot-serial.log
+            grep -q "${PAYLOAD_REF}" qemu-logs/qemu-boot-serial.log
+            grep -q "SELINUX=Enforcing" qemu-logs/qemu-boot-serial.log
             echo "OFFLINE_INSTALL_AND_BOOT_VERIFIED"
           else
             echo "WARNING: /dev/kvm unavailable; running TCG live-boot smoke test only."
@@ -347,10 +413,19 @@ jobs:
               -drive "file=/tmp/dotline-test.qcow2,if=virtio,format=qcow2" \
               -vga virtio \
               -display none \
-              -serial file:/tmp/qemu-install-serial.log || true
-            tail -n 150 /tmp/qemu-install-serial.log || true
+              -serial file:qemu-logs/qemu-install-serial.log || true
+            tail -n 150 qemu-logs/qemu-install-serial.log || true
           fi
-          rm -rf /tmp/dotline-test.qcow2 /tmp/oemdrv /tmp/oemdrv.img /tmp/OVMF_VARS.fd
+          rm -rf /tmp/dotline-test.qcow2 /tmp/oemdrv /tmp/oemdrv.img /tmp/OVMF_VARS.fd /tmp/qemu-mon.sock /tmp/stage1.ppm
+
+      - name: Upload QEMU offline install/boot logs and screenshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: offline-iso-qemu-logs
+          path: qemu-logs/
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Package ISO (split <2 GiB if needed) and compute SHA256SUMS
         run: |
