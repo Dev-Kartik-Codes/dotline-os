@@ -241,7 +241,7 @@ jobs:
           After=multi-user.target
           [Service]
           Type=oneshot
-          ExecStart=/bin/sh -c 'echo "=== DOTLINE_INSTALLED_BOOT_OK ===" > /dev/ttyS0; grep -E "^(PRETTY_NAME|VERSION_ID)=" /etc/os-release > /dev/ttyS0; bootc status > /dev/ttyS0 2>&1 || true; echo "=== DOTLINE_BOOTC_STATUS_END ===" > /dev/ttyS0; sync; systemctl poweroff'
+          ExecStart=/bin/sh -c 'echo "=== DOTLINE_INSTALLED_BOOT_OK ===" > /dev/ttyS0; grep -E "^(PRETTY_NAME|VERSION_ID)=" /etc/os-release > /dev/ttyS0; echo "SELINUX=$(getenforce 2>&1)" > /dev/ttyS0; ls -Z /etc/passwd > /dev/ttyS0 2>&1 || true; bootc status > /dev/ttyS0 2>&1 || true; echo "=== DOTLINE_BOOTC_STATUS_END ===" > /dev/ttyS0; sync; systemctl poweroff'
           [Install]
           WantedBy=multi-user.target
           UNIT
@@ -264,7 +264,8 @@ jobs:
 
           if [[ "$HAS_KVM" -eq 1 ]]; then
             echo "=== Stage 1: Automated offline install (-nic none) ==="
-            timeout 900 qemu-system-x86_64 \
+            : > /tmp/qemu-install-serial.log
+            qemu-system-x86_64 \
               "${ACCEL_ARGS[@]}" \
               -drive "if=pflash,format=raw,readonly=on,file=${OVMF_CODE}" \
               -drive "if=pflash,format=raw,file=/tmp/OVMF_VARS.fd" \
@@ -278,12 +279,37 @@ jobs:
               -drive "file=/tmp/oemdrv.img,if=virtio,format=raw" \
               -vga virtio \
               -display none \
-              -serial file:/tmp/qemu-install-serial.log || INSTALL_RC=$?
-            echo "Stage 1 exit code: ${INSTALL_RC:-0}"
+              -serial file:/tmp/qemu-install-serial.log &
+            QEMU_PID=$!
+            INSTALL_RC=0
+            DEADLINE=$(( $(date +%s) + 900 ))
+            FATAL_HIT=""
+            while kill -0 "$QEMU_PID" 2>/dev/null; do
+              if grep -qE "Freezing execution|Kernel panic|You are in emergency mode|dracut:/#|Kickstart.*Error|Installation.*failed" /tmp/qemu-install-serial.log 2>/dev/null; then
+                FATAL_HIT="fatal"
+                sleep 3
+                kill "$QEMU_PID" 2>/dev/null || true
+                wait "$QEMU_PID" 2>/dev/null || true
+                INSTALL_RC=99
+                break
+              fi
+              if [[ "$(date +%s)" -ge "$DEADLINE" ]]; then
+                FATAL_HIT="timeout"
+                kill "$QEMU_PID" 2>/dev/null || true
+                wait "$QEMU_PID" 2>/dev/null || true
+                INSTALL_RC=124
+                break
+              fi
+              sleep 5
+            done
+            if [[ -z "$FATAL_HIT" ]]; then
+              wait "$QEMU_PID" || INSTALL_RC=$?
+            fi
+            echo "Stage 1 exit code: ${INSTALL_RC} (${FATAL_HIT:-completed})"
             echo "=== Install Serial Log (tail 200) ==="
             tail -n 200 /tmp/qemu-install-serial.log || true
-            if [[ "${INSTALL_RC:-0}" -ne 0 ]]; then
-              echo "ERROR: Offline install did not finish cleanly within 900s (rc=${INSTALL_RC})"
+            if [[ "$INSTALL_RC" -ne 0 ]]; then
+              echo "ERROR: Offline install did not finish cleanly (rc=${INSTALL_RC}, reason=${FATAL_HIT:-exit})"
               exit 1
             fi
             df -h /
@@ -306,6 +332,7 @@ jobs:
             tail -n 200 /tmp/qemu-boot-serial.log || true
             grep -q "DOTLINE_INSTALLED_BOOT_OK" /tmp/qemu-boot-serial.log
             grep -q "${PAYLOAD_REF}" /tmp/qemu-boot-serial.log
+            grep -q "SELINUX=Enforcing" /tmp/qemu-boot-serial.log
             echo "OFFLINE_INSTALL_AND_BOOT_VERIFIED"
           else
             echo "WARNING: /dev/kvm unavailable; running TCG live-boot smoke test only."

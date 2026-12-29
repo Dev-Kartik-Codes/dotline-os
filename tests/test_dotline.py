@@ -404,6 +404,7 @@ def test_offline_bootc_iso_contract() -> None:
     rendered = yaml.safe_load(iso_yaml.replace("@PROFILE@", "dotline-core").replace("@ISO_LABEL@", "DOTLINE-45-OFFLINE"))
     assert rendered["label"] == "DOTLINE-45-OFFLINE"
     assert any("Offline" in e["name"] for e in rendered["grub2"]["entries"])
+    assert all("enforcing=0" in e["linux"] and "selinux=0" not in e["linux"] for e in rendered["grub2"]["entries"])
 
     cf = (REPO / "iso/Containerfile.installer").read_text(encoding="utf-8")
     for pkg in ("anaconda", "anaconda-gui", "dracut-live", "grub2-efi-x64-cdboot", "grub2-pc-modules", "shim-x64", "squashfs-tools", "xorriso", "isomd5sum", "fuse-overlayfs"):
@@ -411,6 +412,8 @@ def test_offline_bootc_iso_contract() -> None:
     assert "/usr/lib/image-builder/bootc/iso.yaml" in cf
     assert "/usr/share/anaconda/interactive-defaults.ks" in cf
     assert "anaconda dmsquash-live livenet" in cf
+    assert "var-tmp.mount" in cf
+    assert "bootloader-update.service" in cf
 
     wf = yaml.safe_load((REPO / ".github/workflows/build-offline-iso.yml").read_text(encoding="utf-8"))
     step_text = (REPO / ".github/workflows/build-offline-iso.yml").read_text(encoding="utf-8")
@@ -418,6 +421,7 @@ def test_offline_bootc_iso_contract() -> None:
     assert "image_type: bootc-generic-iso" in step_text
     assert "bootc_default_fs: btrfs" in step_text
     assert "iso-45-offline" in step_text
+    assert "SELINUX=Enforcing" in step_text
     assert "build-offline" in wf["jobs"]
 
 

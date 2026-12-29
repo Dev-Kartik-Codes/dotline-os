@@ -85,7 +85,10 @@ RUN printf 'install:x:0:0:root:/root:/usr/libexec/anaconda/run-anaconda\n' >> /e
     && printf '[Login]\nReserveVT=2\n' > /usr/lib/systemd/logind.conf.d/anaconda-shell.conf \
     && mkdir -p /etc/systemd/user/pipewire.service.d /etc/systemd/user/pipewire.socket.d \
     && printf '[Unit]\nConditionUser=\n' > /etc/systemd/user/pipewire.service.d/allowroot.conf \
-    && printf '[Unit]\nConditionUser=\n' > /etc/systemd/user/pipewire.socket.d/allowroot.conf
+    && printf '[Unit]\nConditionUser=\n' > /etc/systemd/user/pipewire.socket.d/allowroot.conf \
+    && systemctl mask bootloader-update.service \
+    && printf '[Unit]\nDescription=Temporary Directory (/var/tmp) on tmpfs for offline bootc install\nDefaultDependencies=no\nConflicts=umount.target\nBefore=local-fs.target umount.target\n[Mount]\nWhat=tmpfs\nWhere=/var/tmp\nType=tmpfs\nOptions=mode=1777,strictatime,nosuid,nodev,size=50%%%%,nr_inodes=1m\n[Install]\nWantedBy=local-fs.target\n' > /etc/systemd/system/var-tmp.mount \
+    && systemctl enable var-tmp.mount
 
 # Rebuild initramfs with BOTH anaconda and dmsquash-live modules for offline ISO boot
 RUN mkdir -p "$(realpath /root)" \
