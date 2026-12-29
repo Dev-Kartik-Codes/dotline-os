@@ -414,6 +414,9 @@ def test_offline_bootc_iso_contract() -> None:
     assert "anaconda dmsquash-live livenet" in cf
     assert "var-tmp.mount" in cf
     assert "bootloader-update.service" in cf
+    assert "patch-anaconda-offline.py" in cf
+    patch_py = (REPO / "iso/patch-anaconda-offline.py").read_text(encoding="utf-8")
+    assert "containers-storage:" in patch_py and "network_required" in patch_py
 
     wf = yaml.safe_load((REPO / ".github/workflows/build-offline-iso.yml").read_text(encoding="utf-8"))
     step_text = (REPO / ".github/workflows/build-offline-iso.yml").read_text(encoding="utf-8")

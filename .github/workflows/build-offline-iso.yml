@@ -370,12 +370,18 @@ jobs:
             echo "Stage 1 exit code: ${INSTALL_RC} (${FATAL_HIT:-completed})"
             echo "=== Target qcow2 size after Stage 1 ==="
             qemu-img info /tmp/dotline-test.qcow2 || true
+            ACTUAL_BYTES="$(qemu-img info --output=json /tmp/dotline-test.qcow2 | jq -r '."actual-size" // 0')"
+            echo "ACTUAL_BYTES=${ACTUAL_BYTES}"
             echo "=== Install Serial Log (tail 250) ==="
             tail -n 250 qemu-logs/qemu-install-serial.log || true
             echo "=== Key error/bootc/anaconda lines from full serial log ==="
             grep -iE "DOTLINE_CI|overlay|bootc|anaconda|error|fail|exception|traceback|no space" qemu-logs/qemu-install-serial.log | tail -n 80 || true
             if [[ "$INSTALL_RC" -ne 0 ]]; then
               echo "ERROR: Offline install did not finish cleanly (rc=${INSTALL_RC}, reason=${FATAL_HIT:-exit})"
+              exit 1
+            fi
+            if [[ "$ACTUAL_BYTES" -lt 1073741824 ]]; then
+              echo "ERROR: Target disk did not receive OS payload (actual-size=${ACTUAL_BYTES} bytes)"
               exit 1
             fi
             df -h /

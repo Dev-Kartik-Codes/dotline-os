@@ -66,6 +66,11 @@ RUN mkdir -p /usr/share/anaconda \
          /tmp/interactive-defaults.ks.in > /usr/share/anaconda/interactive-defaults.ks \
     && rm -f /tmp/interactive-defaults.ks.in
 
+# Fedora 45 Anaconda 45.30 hardcodes BootcSourceModule.network_required = True even for
+# containers-storage: sources, blocking offline installs when no NIC is connected.
+COPY patch-anaconda-offline.py /tmp/patch-anaconda-offline.py
+RUN python3 /tmp/patch-anaconda-offline.py && rm -f /tmp/patch-anaconda-offline.py
+
 # Minimal lorax-equivalent runtime adjustments required to boot directly into Anaconda
 RUN printf 'install:x:0:0:root:/root:/usr/libexec/anaconda/run-anaconda\n' >> /etc/passwd \
     && printf 'install::14438:0:99999:7:::\n' >> /etc/shadow \
