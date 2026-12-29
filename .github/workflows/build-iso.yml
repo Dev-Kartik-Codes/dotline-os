@@ -1,0 +1,124 @@
+name: build-iso
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: "Dotline OS profile to build an interactive netinstall ISO for"
+        required: true
+        type: choice
+        default: dotline-core
+        options:
+          - dotline-core
+          - dotline-core-nvidia
+          - dotline-turbo
+          - dotline-legacy
+          - dotline-vault
+          - all
+      publish_release:
+        description: "Upload ISO (~1.2 GiB) + SHA-256 to GitHub Release tag iso-45"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Resolve ISO matrix & release
+    runs-on: ubuntu-latest
+    outputs:
+      profiles: ${{ steps.set.outputs.profiles }}
+    steps:
+      - name: Select profiles
+        id: set
+        env:
+          INPUT_PROFILE: ${{ inputs.profile }}
+        run: |
+          if [[ "$INPUT_PROFILE" == "all" ]]; then
+            echo 'profiles=["dotline-core","dotline-core-nvidia","dotline-turbo","dotline-legacy","dotline-vault"]' >> "$GITHUB_OUTPUT"
+          else
+            printf 'profiles=["%s"]\n' "$INPUT_PROFILE" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Ensure GitHub Release iso-45 exists
+        if: ${{ inputs.publish_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! gh release view iso-45 -R "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release create iso-45 -R "${{ github.repository }}" \
+              --title "Dotline OS 45 — Interactive Netinstall ISOs" \
+              --notes "$(cat <<'EOF'
+          Interactive Fedora 45 Anaconda netinstall ISOs (~1.2 GiB each) that install the signed `ghcr.io/dev-kartik-codes/<profile>:45` images directly over the network.
+
+          ### Quick VirtualBox Setup
+          1. Download your profile's `.iso` (start with `dotline-core-45-netinst.iso`) and verify against `.iso.sha256`.
+          2. Create a VM: **Linux → Fedora (64-bit)**, **Enable EFI**, **4+ GB RAM**, **2–4 CPUs**, **30+ GB disk**, **VMSVGA / 128 MB VRAM** (turn off 3D Acceleration if Wayland glitches).
+          3. Attach the `.iso` as Optical Drive and boot.
+          4. Pick language, keyboard, disk, timezone, and create your own username/password. The installer pulls the latest signed Dotline OS 45 image from GHCR and ejects the ISO on reboot.
+          5. After first boot, optionally enforce signature verification for future updates:
+             `sudo bootc switch --enforce-container-sigpolicy ghcr.io/dev-kartik-codes/dotline-core:45`
+          EOF
+          )"
+          fi
+
+  build-netinst:
+    name: Build ISO (${{ matrix.profile }})
+    needs: prepare
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: ${{ fromJson(needs.prepare.outputs.profiles) }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Ensure build output directory
+        run: mkdir -p build-output
+
+      - name: Build & verify netinst ISO inside Fedora 45
+        env:
+          PROFILE: ${{ matrix.profile }}
+        run: |
+          set -euo pipefail
+          docker run --rm --privileged \
+            -e PROFILE="$PROFILE" \
+            -v "$PWD:/work" \
+            -w /work \
+            registry.fedoraproject.org/fedora:45 \
+            bash -c '
+              set -euo pipefail
+              dnf5 -y -q install --setopt=install_weak_deps=False lorax pykickstart curl coreutils dosfstools e2fsprogs xorriso
+              ./scripts/build-netinst-iso.sh "$PROFILE" /work/build-output
+              rm -f /work/build-output/Fedora-Everything-netinst-x86_64-45-1.4.iso
+            '
+          ls -lh build-output/
+
+      - name: Verify ISO is under GitHub Releases 2 GiB cap
+        env:
+          PROFILE: ${{ matrix.profile }}
+        run: |
+          set -euo pipefail
+          SIZE="$(stat -c%s "build-output/${PROFILE}-45-netinst.iso")"
+          echo "ISO size: ${SIZE} bytes"
+          test "$SIZE" -lt 2147483648
+
+      - name: Publish to GitHub Release iso-45
+        if: ${{ inputs.publish_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PROFILE: ${{ matrix.profile }}
+        run: |
+          set -euo pipefail
+          gh release upload iso-45 -R "${{ github.repository }}" \
+            "build-output/${PROFILE}-45-netinst.iso" \
+            "build-output/${PROFILE}-45-netinst.iso.sha256" \
+            --clobber

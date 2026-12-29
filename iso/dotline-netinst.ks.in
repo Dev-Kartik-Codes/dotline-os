@@ -1,0 +1,9 @@
+# Dotline OS 45 — Interactive Netinstall Kickstart (@PROFILE@)
+# Embedded into Fedora-Everything-netinst-x86_64-45-1.4.iso via `mkksiso`.
+# Prompts interactively for language, keyboard, timezone, disk layout, and user account.
+# Deliberately omits --composefs while Fedora 45 ships bootc 1.17.1 (CVE-2026-137035/36).
+
+graphical
+network --bootproto=dhcp --device=link --activate --onboot=on
+bootc --source-imgref="registry:ghcr.io/dev-kartik-codes/@PROFILE@:45" --target-imgref="ghcr.io/dev-kartik-codes/@PROFILE@:45"
+reboot --eject

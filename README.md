@@ -45,9 +45,12 @@ sudo systemctl reboot
 cosign verify --key cosign.pub ghcr.io/dev-kartik-codes/dotline-core:45
 
 # Build and boot a local ISO/qcow2 before shipping:
+./scripts/build-netinst-iso.sh dotline-core
 ./scripts/build-iso.sh ghcr.io/dev-kartik-codes/dotline-core:45 qcow2
 ./scripts/qemu-smoke-test.sh build-output/qcow2/disk.qcow2
 ```
+
+> **Testing in VirtualBox / fresh install?** Download the interactive ~1.2 GiB netinstall ISO (`dotline-core-45-netinst.iso`) from the **`iso-45` GitHub Release** (built via `.github/workflows/build-iso.yml`). Enable **EFI**, give the VM **4+ GB RAM**, **30+ GB disk**, **VMSVGA / 128 MB VRAM**, and walk through Fedora's graphical installer to pick your disk and user account.
 
 *(Replace `dotline-core` with `dotline-core-nvidia`, `dotline-turbo`, `dotline-legacy`, or `dotline-vault` as detected by `dotline-doctor`.)*
 

@@ -372,3 +372,22 @@ def test_dotline_ctl_and_iso_config(tmp_path: pathlib.Path) -> None:
         assert "/run/dnf" in txt
 
 
+def test_netinst_iso_kickstart_and_workflow() -> None:
+    ks = (REPO / "iso/dotline-netinst.ks.in").read_text(encoding="utf-8")
+    directives = "\n".join(line for line in ks.splitlines() if line.strip() and not line.strip().startswith("#"))
+    assert 'bootc --source-imgref="registry:ghcr.io/dev-kartik-codes/@PROFILE@:45"' in directives
+    assert '--target-imgref="ghcr.io/dev-kartik-codes/@PROFILE@:45"' in directives
+    assert "--composefs" not in directives
+    assert "rootpw" not in directives and "clearpart" not in directives and "zerombr" not in directives
+    assert "reboot --eject" in directives
+
+    script = (REPO / "scripts/build-netinst-iso.sh").read_text(encoding="utf-8")
+    assert "42abc36792f91575b2f541db19110cc661864819031e57cd5f5c9ec764ebbddf" in script
+    assert "ksvalidator -v F45" in script
+    assert "mkksiso" in script
+
+    wf = yaml.safe_load((REPO / ".github/workflows/build-iso.yml").read_text(encoding="utf-8"))
+    assert "workflow_dispatch" in wf[True] or "workflow_dispatch" in wf.get("on", {})
+    assert "prepare" in wf["jobs"] and "build-netinst" in wf["jobs"]
+
+
