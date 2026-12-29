@@ -1,0 +1,10 @@
+label: "@ISO_LABEL@"
+grub2:
+  timeout: 10
+  entries:
+    - name: "Install Dotline OS 45 (@PROFILE@ - Offline)"
+      linux: "/images/pxeboot/vmlinuz inst.stage2=hd:LABEL=@ISO_LABEL@ console=ttyS0,115200n8 console=tty0 inst.graphical quiet"
+      initrd: "/images/pxeboot/initrd.img"
+    - name: "Install Dotline OS 45 (@PROFILE@ - Basic Graphics)"
+      linux: "/images/pxeboot/vmlinuz inst.stage2=hd:LABEL=@ISO_LABEL@ console=ttyS0,115200n8 console=tty0 inst.graphical nomodeset quiet"
+      initrd: "/images/pxeboot/initrd.img"
