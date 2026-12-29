@@ -1,0 +1,15 @@
+# Dotline OS — Global Flatpak Sandbox Baseline (TCC-style least privilege)
+# Requires Flatpak >= 1.16.4 (patches CVE-2026-34078 symlink portal escape).
+# Intentionally avoids blanket `!all` device or `!session-bus` blocks that
+# break GPU DRI acceleration and xdg-dbus-proxy portal mediation.
+[Context]
+shared=!ipc;
+sockets=!x11;!fallback-x11;!ssh-auth;!pcsc;!cups;
+filesystems=!host;!host-os;!host-etc;!home;!xdg-config;!xdg-data;
+
+[Session Bus Policy]
+org.freedesktop.Flatpak=none
+org.freedesktop.systemd1=none
+org.kde.KWin=none
+org.kde.klauncher5=none
+org.kde.klauncher6=none

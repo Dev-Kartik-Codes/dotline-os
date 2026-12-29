@@ -1,0 +1,127 @@
+name: validate
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static-checks:
+    name: Static Config, Script, SVG & Palette Audit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install validation tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq shellcheck libxml2-utils jq python3-yaml python3-pytest
+
+      - name: Run Dotline unit, integration & config test suite
+        run: pytest -v tests/
+
+      - name: Validate YAML recipes and workflows
+        run: |
+          python3 - << 'EOF'
+          import pathlib, sys, yaml
+          errors = 0
+          for path in sorted(list(pathlib.Path("recipes").rglob("*.yml")) + list(pathlib.Path(".github").rglob("*.yml"))):
+              try:
+                  with path.open("r", encoding="utf-8") as f:
+                      data = yaml.safe_load(f)
+                  if data is None:
+                      print(f"EMPTY YAML: {path}")
+                      errors += 1
+              except Exception as exc:
+                  print(f"INVALID YAML: {path}: {exc}")
+                  errors += 1
+          if errors:
+              sys.exit(1)
+          print("All YAML files parsed cleanly.")
+          EOF
+
+      - name: Validate JSON metadata files
+        run: |
+          set -euo pipefail
+          find files -name '*.json' -print0 | xargs -0 -r -n1 jq empty
+          echo "All JSON metadata files are valid."
+
+      - name: Validate SVG/XML files
+        run: |
+          set -euo pipefail
+          find files \( -name '*.svg' -o -name '*.xml' \) -print0 | xargs -0 -r -n1 xmllint --noout
+          echo "All SVG/XML files are well-formed."
+
+      - name: Lint shell scripts with bash -n and shellcheck
+        run: |
+          set -euo pipefail
+          find files scripts -type f \( -name '*.sh' -o -path 'files/system/usr/bin/*' \) -print0 | xargs -0 -r -n1 bash -n
+          find files scripts -type f \( -name '*.sh' -o -path 'files/system/usr/bin/*' \) -print0 | xargs -0 -r shellcheck -S warning
+          echo "All shell scripts passed bash -n and shellcheck."
+
+      - name: Verify Dotline color scheme WCAG AA contrast
+        run: |
+          python3 - << 'EOF'
+          import configparser, pathlib, sys
+
+          def lum(rgb):
+              def ch(v):
+                  v /= 255.0
+                  return v / 12.92 if v <= 0.03928 else ((v + 0.055) / 1.055) ** 2.4
+              return 0.2126 * ch(rgb[0]) + 0.7152 * ch(rgb[1]) + 0.0722 * ch(rgb[2])
+
+          def ratio(fg, bg):
+              la, lb = lum(fg), lum(bg)
+              return (max(la, lb) + 0.05) / (min(la, lb) + 0.05)
+
+          def parse_rgb(val):
+              return tuple(int(x.strip()) for x in val.split(",")[:3])
+
+          failed = False
+          for scheme in sorted(pathlib.Path("files/system/usr/share/color-schemes").glob("*.colors")):
+              cfg = configparser.ConfigParser()
+              cfg.optionxform = str
+              cfg.read(scheme, encoding="utf-8")
+              for sec in ("Colors:Window", "Colors:View", "Colors:Button", "Colors:Selection", "Colors:Tooltip", "Colors:Complementary", "Colors:Header"):
+                  bg = parse_rgb(cfg[sec]["BackgroundNormal"])
+                  for key in ("ForegroundNormal", "ForegroundActive", "ForegroundLink"):
+                      fg = parse_rgb(cfg[sec][key])
+                      r = ratio(fg, bg)
+                      if r < 4.5:
+                          print(f"FAIL WCAG AA: {scheme.name} [{sec}] {key} {fg} on {bg} = {r:.2f}:1")
+                          failed = True
+                      else:
+                          print(f"OK   WCAG AA: {scheme.name} [{sec}] {key} = {r:.2f}:1")
+          if failed:
+              sys.exit(1)
+          EOF
+
+      - name: Ensure no hardcoded CRLF line endings in Linux configs
+        run: |
+          python3 - << 'EOF'
+          import pathlib, sys
+          bad = []
+          for p in pathlib.Path("files").rglob("*"):
+              if p.is_file() and p.suffix not in {".ttf", ".otf", ".png", ".jpg", ".webp"}:
+                  if b"\r\n" in p.read_bytes():
+                      bad.append(str(p))
+          if bad:
+              print("CRLF found in:", "\n".join(bad))
+              sys.exit(1)
+          print("All text assets use LF line endings.")
+          EOF
+
+      - name: Check critical security version gates in recipes
+        run: |
+          set -euo pipefail
+          grep -q "image-version: 45" recipes/dotline-core.yml
+          grep -q "image-version: 45" recipes/dotline-core-nvidia.yml
+          grep -q "image-version: 45" recipes/dotline-turbo.yml
+          grep -q "image-version: 45" recipes/dotline-legacy.yml
+          grep -q "image-version: 45" recipes/dotline-vault.yml
+          ! grep -rn "image-version: latest" recipes/
+          echo "All recipes pin explicit Fedora major version (no floating :latest)."

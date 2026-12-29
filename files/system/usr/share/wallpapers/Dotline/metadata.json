@@ -1,0 +1,12 @@
+{
+  "KPlugin": {
+    "Authors": [
+      {
+        "Name": "Dotline OS Project"
+      }
+    ],
+    "Id": "Dotline",
+    "License": "GPL-3.0-or-later",
+    "Name": "Dotline"
+  }
+}

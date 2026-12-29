@@ -1,0 +1,14 @@
+[SddmGreeterTheme]
+Name=Dotline
+Description=Minimal void-black and crimson SDDM login theme with Doto dot-matrix clock
+Author=Dotline OS Project
+Copyright=(c) 2026 Dotline OS Project
+License=GPL-3.0-or-later
+Type=sddm-theme
+Version=1.0
+Website=https://github.com/Dev-Kartik-Codes/dotline-os
+MainScript=Main.qml
+ConfigFile=theme.conf
+Theme-Id=dotline
+Theme-API=2.0
+QtVersion=6

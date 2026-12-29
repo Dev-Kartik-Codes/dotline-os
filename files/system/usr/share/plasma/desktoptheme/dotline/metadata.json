@@ -1,0 +1,18 @@
+{
+  "KPlugin": {
+    "Authors": [
+      {
+        "Name": "Dotline OS Project"
+      }
+    ],
+    "Name": "Dotline",
+    "Description": "Ultra-minimal monochrome Plasma style with restrained crimson signal accents and zero blur overhead.",
+    "Id": "dotline",
+    "Version": "1.0.0",
+    "Category": "Plasma Theme",
+    "EnabledByDefault": true,
+    "License": "GPL-3.0-or-later",
+    "Website": "https://github.com/Dev-Kartik-Codes/dotline-os"
+  },
+  "X-Plasma-API": "5.0"
+}

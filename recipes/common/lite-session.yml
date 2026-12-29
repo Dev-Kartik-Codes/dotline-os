@@ -1,0 +1,16 @@
+---
+# yaml-language-server: $schema=https://schema.blue-build.org/module-list-v1.json
+# Dotline Lite — ultra-low-RAM (~80-150 MB) Wayland session selectable at SDDM login.
+# Ideal for 4-8 GB laptops, decade-old CPUs, and leaving maximum VRAM/RAM for AAA games.
+modules:
+  - type: dnf
+    install:
+      packages:
+        - labwc
+        - waybar
+        - fuzzel
+        - mako
+        - swaybg
+        - swaylock
+        - grim
+        - slurp

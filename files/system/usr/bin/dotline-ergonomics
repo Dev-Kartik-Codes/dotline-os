@@ -1,0 +1,62 @@
+#!/usr/bin/env bash
+# Dotline OS — Ergonomics Profile Switcher (macOS | Windows | Dotline)
+# Adapts desktop muscle memory for users migrating from macOS or Windows 11.
+set -euo pipefail
+
+profile="${1:-}"
+if [[ -z "$profile" ]]; then
+  cat << 'EOF'
+Usage: dotline-ergonomics <macos|windows|dotline>
+
+  macos    - Double-click open, Alt+Space Spotlight launcher (KRunner), natural scrolling, left-edge minimalism
+  windows  - Double-click open, Meta launcher, standard wheel scrolling, classic Alt+Tab workflow
+  dotline  - Balanced hybrid: double-click open, Alt+Space & Meta launcher, snappy 0.25x animations, natural trackpad
+EOF
+  exit 2
+fi
+
+write_cfg() {
+  if command -v kwriteconfig6 >/dev/null 2>&1; then
+    kwriteconfig6 "$@"
+  else
+    printf 'Note: kwriteconfig6 not available; skipping Plasma write (%s)\n' "$*"
+  fi
+}
+
+case "$profile" in
+  macos)
+    write_cfg --file kdeglobals --group KDE --key SingleClick false
+    write_cfg --file kdeglobals --group KDE --key AnimationDurationFactor 0.25
+    write_cfg --file kcminputrc --group Mouse --key XLbInptNaturalScroll true
+    write_cfg --file kglobalshortcutsrc --group org.kde.krunner.desktop --key _launch "Alt+Space,Alt+F2,KRunner"
+    write_cfg --file kwinrc --group Windows --key BorderSize Tiny
+    printf '[dotline] Applied macOS ergonomics profile.\n'
+    printf '  Spotlight launcher : Alt+Space (or Ctrl+Space in Dotline Lite)\n'
+    printf '  Tip: In System Settings -> Keyboard -> Modifier Keys, you can swap Ctrl/Meta if using an Apple keyboard.\n'
+    ;;
+  windows)
+    write_cfg --file kdeglobals --group KDE --key SingleClick false
+    write_cfg --file kdeglobals --group KDE --key AnimationDurationFactor 0.25
+    write_cfg --file kcminputrc --group Mouse --key XLbInptNaturalScroll false
+    write_cfg --file kglobalshortcutsrc --group org.kde.krunner.desktop --key _launch "Alt+F2,Alt+Space,KRunner"
+    write_cfg --file kwinrc --group Windows --key BorderSize Tiny
+    printf '[dotline] Applied Windows ergonomics profile.\n'
+    printf '  Launcher / Start   : Super (Meta) key\n'
+    printf '  Window switcher    : Alt+Tab\n'
+    printf '  Natural scroll     : Off (classic mouse wheel)\n'
+    ;;
+  dotline)
+    write_cfg --file kdeglobals --group KDE --key SingleClick false
+    write_cfg --file kdeglobals --group KDE --key AnimationDurationFactor 0.25
+    write_cfg --file kcminputrc --group Mouse --key XLbInptNaturalScroll true
+    write_cfg --file kglobalshortcutsrc --group org.kde.krunner.desktop --key _launch "Alt+Space,Alt+F2,KRunner"
+    write_cfg --file kwinrc --group Windows --key BorderSize Tiny
+    printf '[dotline] Applied Dotline hybrid ergonomics profile.\n'
+    printf '  Command Palette    : Alt+Space (or Super+Space in Dotline Lite)\n'
+    printf '  Fast Terminal      : Ctrl+Alt+T (or Super+Return in Dotline Lite)\n'
+    ;;
+  *)
+    printf 'dotline-ergonomics: unknown profile "%s" (use macos, windows, or dotline)\n' "$profile" >&2
+    exit 2
+    ;;
+esac

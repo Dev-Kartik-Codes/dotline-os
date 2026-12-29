@@ -1,0 +1,22 @@
+---
+# yaml-language-server: $schema=https://schema.blue-build.org/module-list-v1.json
+# Shared Dotline OS UI layer: open-licensed fonts (Inter, JetBrains Mono, Doto),
+# stripped KDE Plasma 6.8 session, and sandboxed default Flatpaks.
+modules:
+  - type: dnf
+    install:
+      packages:
+        - rsms-inter-fonts
+        - jetbrains-mono-fonts
+
+  - type: default-flatpaks@v1
+    notify: true
+    system:
+      install:
+        - org.mozilla.firefox
+        - org.gnome.Loupe
+    user: {}
+
+  - type: script
+    scripts:
+      - strip-plasma.sh

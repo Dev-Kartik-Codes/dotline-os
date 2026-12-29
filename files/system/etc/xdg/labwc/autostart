@@ -1,0 +1,4 @@
+# Dotline Lite (labwc) autostart — ultra-low-RAM (~80-150 MB) Wayland session
+swaybg -c '#080808' -m fill >/dev/null 2>&1 &
+waybar -c /etc/xdg/waybar/config.jsonc -s /etc/xdg/waybar/style.css >/dev/null 2>&1 &
+mako -c /etc/xdg/mako/config >/dev/null 2>&1 &

@@ -1,0 +1,36 @@
+---
+# yaml-language-server: $schema=https://schema.blue-build.org/module-list-v1.json
+# Shared base system tuning: rootfs overlay, low-RAM zram, fast boot, core CLI tools.
+modules:
+  - type: files
+    files:
+      - source: system
+        destination: /
+
+  - type: dnf
+    repos:
+      cleanup: true
+      copr:
+        - atim/starship
+    install:
+      packages:
+        - micro
+        - starship
+        - btop
+        - fastfetch
+        - foot
+        - zram-generator
+        - bubblewrap
+        - jq
+    remove:
+      packages:
+        # Replaced by sandboxed Flathub Flatpak
+        - firefox
+        - firefox-langpacks
+
+  - type: systemd
+    system:
+      disabled:
+        # Prevent boot stalls waiting for DHCP/Wi-Fi before showing login
+        - NetworkManager-wait-online.service
+        - ModemManager.service

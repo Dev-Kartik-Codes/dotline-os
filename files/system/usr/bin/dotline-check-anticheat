@@ -1,0 +1,114 @@
+#!/usr/bin/env bash
+# Dotline OS — Easy Anti-Cheat Linux v2 & Gaming Readiness Auditor
+set -euo pipefail
+
+PASS=0
+WARN=0
+FAIL=0
+
+ok()   { printf '  [PASS] %s\n' "$1"; PASS=$((PASS + 1)); }
+warn() { printf '  [WARN] %s\n' "$1"; WARN=$((WARN + 1)); }
+fail() { printf '  [FAIL] %s\n' "$1"; FAIL=$((FAIL + 1)); }
+
+printf '=== Dotline OS — Gaming & EAC Linux v2 Audit ===\n'
+printf 'Kernel: %s\n\n' "$(uname -r)"
+
+# 1. Secure Boot
+if command -v mokutil >/dev/null 2>&1; then
+  sb_state="$(mokutil --sb-state 2>/dev/null || true)"
+  if [[ "$sb_state" == *"SecureBoot enabled"* ]]; then
+    ok "Secure Boot enabled ($sb_state)"
+  else
+    fail "Secure Boot not enabled (${sb_state:-unknown})"
+  fi
+else
+  warn "mokutil not installed; cannot inspect Secure Boot state"
+fi
+
+# 2. TPM 2.0
+tpm_devs=(/dev/tpm*)
+if [[ -e /dev/tpmrm0 || -e /dev/tpm0 ]]; then
+  ok "TPM 2.0 device present (${tpm_devs[*]})"
+else
+  fail "TPM 2.0 device missing (/dev/tpmrm0)"
+fi
+
+# 3. Kernel Lockdown Mode (EAC v2 requires integrity, NOT confidentiality or none)
+if [[ -r /sys/kernel/security/lockdown ]]; then
+  lockdown="$(cat /sys/kernel/security/lockdown)"
+  if [[ "$lockdown" == *"[integrity]"* ]]; then
+    ok "Kernel lockdown is integrity ($lockdown)"
+  elif [[ "$lockdown" == *"[confidentiality]"* ]]; then
+    fail "Kernel lockdown is confidentiality — blocks eBPF/EAC v2 & sched_ext ($lockdown)"
+  else
+    fail "Kernel lockdown is not set to integrity ($lockdown)"
+  fi
+else
+  warn "/sys/kernel/security/lockdown not readable"
+fi
+
+# 4. kexec disabled
+if [[ -r /proc/sys/kernel/kexec_load_disabled ]]; then
+  kexec_val="$(cat /proc/sys/kernel/kexec_load_disabled)"
+  if [[ "$kexec_val" == "1" ]]; then
+    ok "kexec is disabled (kernel.kexec_load_disabled=1)"
+  else
+    fail "kexec is NOT disabled (kernel.kexec_load_disabled=$kexec_val)"
+  fi
+fi
+
+# 5. BPF LSM active
+if [[ -r /sys/kernel/security/lsm ]]; then
+  lsm_list="$(cat /sys/kernel/security/lsm)"
+  if [[ ",$lsm_list," == *",bpf,"* ]]; then
+    ok "BPF LSM active ($lsm_list)"
+  else
+    fail "BPF LSM missing from active LSMs ($lsm_list)"
+  fi
+  if [[ ",$lsm_list," == *",selinux,"* ]]; then
+    ok "SELinux LSM active"
+  else
+    warn "SELinux LSM not listed ($lsm_list)"
+  fi
+  if [[ ",$lsm_list," == *",landlock,"* ]]; then
+    ok "Landlock LSM active"
+  else
+    warn "Landlock LSM not listed ($lsm_list)"
+  fi
+fi
+
+# 6. IOMMU enabled and passthrough OFF
+cmdline="$(cat /proc/cmdline)"
+if [[ "$cmdline" == *"iommu=pt"* ]]; then
+  fail "IOMMU passthrough (iommu=pt) is active — must be off for EAC v2 & DMA defense"
+elif compgen -G "/sys/kernel/iommu_groups/*" >/dev/null; then
+  ok "IOMMU groups populated and iommu=pt not set"
+else
+  fail "No IOMMU groups found (enable VT-d / AMD-Vi in UEFI firmware)"
+fi
+
+# 7. NTSYNC & sched_ext
+printf '\n--- Performance & Compatibility Subsystems ---\n'
+if [[ -e /dev/ntsync ]]; then
+  ok "NTSYNC device active (/dev/ntsync) for Wine 11 / Proton 11"
+else
+  warn "/dev/ntsync not present (load ntsync module or boot kernel >= 6.14)"
+fi
+
+if [[ -d /sys/kernel/sched_ext ]]; then
+  scx_state="$(cat /sys/kernel/sched_ext/state 2>/dev/null || echo unknown)"
+  scx_ops="$(cat /sys/kernel/sched_ext/root/ops 2>/dev/null || echo none)"
+  ok "sched_ext supported (state=$scx_state, ops=$scx_ops)"
+else
+  warn "sched_ext interface not exposed"
+fi
+
+if [[ -r /sys/kernel/mm/lru_gen/enabled ]]; then
+  ok "MGLRU enabled mask: $(cat /sys/kernel/mm/lru_gen/enabled)"
+fi
+
+printf '\nSummary: %d passed, %d warnings, %d failed\n' "$PASS" "$WARN" "$FAIL"
+if [[ "$FAIL" -gt 0 ]]; then
+  printf 'Note: Custom/unsigned kernels (dotline-turbo) and dotline-vault intentionally fail EAC v2 checks.\n'
+  exit 1
+fi

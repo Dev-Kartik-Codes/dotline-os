@@ -1,0 +1,54 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<labwc_config>
+  <core>
+    <gap>4</gap>
+    <decoration>server</decoration>
+  </core>
+
+  <theme>
+    <cornerRadius>0</cornerRadius>
+    <font name="Inter" size="9" />
+  </theme>
+
+  <keyboard>
+    <default />
+    <!-- Spotlight / Command Palette (macOS Alt+Space + Windows Super+Space) -->
+    <keybind key="A-Space">
+      <action name="Execute" command="fuzzel --config=/etc/xdg/fuzzel/fuzzel.ini" />
+    </keybind>
+    <keybind key="W-Space">
+      <action name="Execute" command="fuzzel --config=/etc/xdg/fuzzel/fuzzel.ini" />
+    </keybind>
+    <!-- Instant ultra-low-RAM terminal -->
+    <keybind key="W-Return">
+      <action name="Execute" command="foot" />
+    </keybind>
+    <keybind key="C-A-t">
+      <action name="Execute" command="foot" />
+    </keybind>
+    <!-- Screen lock -->
+    <keybind key="W-l">
+      <action name="Execute" command="swaylock -f -c 080808 --ring-color 2e2e2e --key-hl-color d71921 --inside-color 0c0c0c --text-color f5f5f3" />
+    </keybind>
+    <!-- Half & quadrant tiling (Rectangle / FancyZones feel) -->
+    <keybind key="W-Left">
+      <action name="SnapToEdge" direction="left" combine="yes" />
+    </keybind>
+    <keybind key="W-Right">
+      <action name="SnapToEdge" direction="right" combine="yes" />
+    </keybind>
+    <keybind key="W-Up">
+      <action name="SnapToEdge" direction="up" combine="yes" />
+    </keybind>
+    <keybind key="W-Down">
+      <action name="SnapToEdge" direction="down" combine="yes" />
+    </keybind>
+    <keybind key="W-m">
+      <action name="ToggleMaximize" />
+    </keybind>
+    <!-- Screenshot region to clipboard -->
+    <keybind key="Print">
+      <action name="Execute" command="sh -c 'grim -g &quot;$(slurp)&quot; - | wl-copy'" />
+    </keybind>
+  </keyboard>
+</labwc_config>

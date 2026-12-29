@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# Dotline OS — Gaming Session Wrapper
+# Combines GameMode with optional scx_lavd low-latency BPF CPU scheduling.
+set -euo pipefail
+
+if [[ "$#" -eq 0 ]]; then
+  printf 'Usage: dotline-game-mode <game-command> [args...]\n' >&2
+  exit 2
+fi
+
+SCX_DIR="${DOTLINE_SCHED_EXT_DIR:-/sys/kernel/sched_ext}"
+USE_SCX=0
+if command -v scxctl >/dev/null 2>&1 && [[ -d "$SCX_DIR" ]]; then
+  USE_SCX=1
+fi
+
+cleanup() {
+  if [[ "$USE_SCX" -eq 1 ]]; then
+    scxctl switch --sched rusty >/dev/null 2>&1 || scxctl stop >/dev/null 2>&1 || true
+  fi
+}
+
+if [[ "$USE_SCX" -eq 1 ]]; then
+  # Best-effort switch; requires privilege or configured polkit rule.
+  scxctl switch --sched lavd >/dev/null 2>&1 || USE_SCX=0
+  trap cleanup EXIT
+fi
+
+if command -v gamemoderun >/dev/null 2>&1; then
+  gamemoderun "$@"
+else
+  "$@"
+fi

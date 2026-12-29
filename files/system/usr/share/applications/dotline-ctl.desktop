@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Dotline Control
+GenericName=OS Control Center
+Comment=Audit security/CVEs, EAC v2 anti-cheat, sched_ext scheduler, ergonomics, and dev containers
+Exec=foot -e dotline-ctl
+Icon=preferences-system
+Terminal=false
+Categories=System;Settings;
+Keywords=dotline;security;gaming;scheduler;macos;windows;control;

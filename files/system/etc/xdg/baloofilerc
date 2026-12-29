@@ -1,0 +1,8 @@
+# Dotline OS — Disable Baloo File Indexing by Default
+# Prevents multi-GB RAM spikes and sustained disk thrashing during gaming or heavy builds.
+# Users can re-enable indexing in System Settings -> Search if desired.
+[Basic Settings]
+Indexing-Enabled=false
+
+[General]
+only basic indexing=true
