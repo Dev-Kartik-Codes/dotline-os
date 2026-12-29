@@ -391,3 +391,33 @@ def test_netinst_iso_kickstart_and_workflow() -> None:
     assert "prepare" in wf["jobs"] and "build-netinst" in wf["jobs"]
 
 
+def test_offline_bootc_iso_contract() -> None:
+    ks = (REPO / "iso/interactive-defaults.ks.in").read_text(encoding="utf-8")
+    directives = "\n".join(line for line in ks.splitlines() if line.strip() and not line.strip().startswith("#"))
+    assert 'bootc --source-imgref="containers-storage:ghcr.io/dev-kartik-codes/@PROFILE@:45"' in directives
+    assert '--target-imgref="ghcr.io/dev-kartik-codes/@PROFILE@:45"' in directives
+    assert "--composefs" not in directives
+    assert "registry:" not in directives
+    assert "rootpw" not in directives and "clearpart" not in directives and "zerombr" not in directives
+
+    iso_yaml = (REPO / "iso/iso.yaml.in").read_text(encoding="utf-8")
+    rendered = yaml.safe_load(iso_yaml.replace("@PROFILE@", "dotline-core").replace("@ISO_LABEL@", "DOTLINE-45-OFFLINE"))
+    assert rendered["label"] == "DOTLINE-45-OFFLINE"
+    assert any("Offline" in e["name"] for e in rendered["grub2"]["entries"])
+
+    cf = (REPO / "iso/Containerfile.installer").read_text(encoding="utf-8")
+    for pkg in ("anaconda", "anaconda-gui", "dracut-live", "grub2-efi-x64-cdboot", "grub2-pc-modules", "shim-x64", "squashfs-tools", "xorriso", "isomd5sum", "fuse-overlayfs"):
+        assert pkg in cf, f"Containerfile.installer missing {pkg}"
+    assert "/usr/lib/image-builder/bootc/iso.yaml" in cf
+    assert "/usr/share/anaconda/interactive-defaults.ks" in cf
+    assert "anaconda dmsquash-live livenet" in cf
+
+    wf = yaml.safe_load((REPO / ".github/workflows/build-offline-iso.yml").read_text(encoding="utf-8"))
+    step_text = (REPO / ".github/workflows/build-offline-iso.yml").read_text(encoding="utf-8")
+    assert "osbuild/image-builder-action@v1" in step_text
+    assert "image_type: bootc-generic-iso" in step_text
+    assert "bootc_default_fs: btrfs" in step_text
+    assert "iso-45-offline" in step_text
+    assert "build-offline" in wf["jobs"]
+
+

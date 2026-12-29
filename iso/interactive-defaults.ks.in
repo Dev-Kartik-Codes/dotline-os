@@ -1,0 +1,8 @@
+# Dotline OS 45 — Offline Installer Kickstart Defaults (@PROFILE@)
+# Loaded automatically by Anaconda from /usr/share/anaconda/interactive-defaults.ks.
+# Installs from the locally embedded OCI image inside /var/lib/containers/storage
+# (no internet connection required) while preserving target-imgref for future
+# `sudo bootc upgrade` updates. Omits partitioning/user directives so Anaconda
+# prompts interactively for language, keyboard, timezone, disk layout, and user.
+bootc --source-imgref="containers-storage:ghcr.io/dev-kartik-codes/@PROFILE@:45" --target-imgref="ghcr.io/dev-kartik-codes/@PROFILE@:45"
+reboot --eject

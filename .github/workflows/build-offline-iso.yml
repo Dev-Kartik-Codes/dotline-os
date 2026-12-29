@@ -1,0 +1,379 @@
+name: build-offline-iso
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: "Dotline OS profile to bundle into an offline bootc-generic-iso installer"
+        required: true
+        type: choice
+        default: dotline-core
+        options:
+          - dotline-core
+          - dotline-core-nvidia
+          - dotline-turbo
+          - dotline-legacy
+          - dotline-vault
+      publish_release:
+        description: "Publish split ISO (<2 GiB parts) + SHA256SUMS to GitHub Release tag iso-45-offline"
+        required: true
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+  packages: write
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-offline:
+    name: Build Offline ISO (${{ inputs.profile }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      PROFILE: ${{ inputs.profile }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Inspect runner resources and free disk space
+        run: |
+          set -euo pipefail
+          echo "=== Before cleanup ==="
+          df -h /
+          free -h
+          nproc
+          ls -la /dev/kvm || echo "NO /dev/kvm"
+          sudo rm -rf \
+            /usr/share/dotnet \
+            /usr/local/lib/android \
+            /opt/ghc \
+            /opt/hostedtoolcache/CodeQL \
+            /usr/local/share/boost \
+            /usr/local/share/chromium \
+            /usr/local/aws-cli \
+            /usr/local/.ghcup \
+            /usr/local/share/powershell \
+            /usr/local/julia* \
+            /usr/lib/google-cloud-sdk \
+            /opt/az || true
+          sudo docker image prune -af || true
+          echo "=== After cleanup ==="
+          df -h /
+
+      - name: Log in to GHCR for podman & osbuild/image-builder-action
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          OWNER="${GITHUB_REPOSITORY_OWNER,,}"
+          echo "OWNER=${OWNER}" >> "$GITHUB_ENV"
+          echo "PAYLOAD_REF=ghcr.io/${OWNER}/${PROFILE}:45" >> "$GITHUB_ENV"
+          SUFFIX="${PROFILE#dotline-}"
+          echo "INSTALLER_REF=ghcr.io/${OWNER}/dotline-installer-${SUFFIX}:45" >> "$GITHUB_ENV"
+          if [[ "$PROFILE" == "dotline-core" ]]; then
+            echo "ISO_LABEL=DOTLINE-45-OFFLINE" >> "$GITHUB_ENV"
+          else
+            echo "ISO_LABEL=DOTLINE-${SUFFIX^^}-45" >> "$GITHUB_ENV"
+          fi
+          echo "$GH_TOKEN" | sudo podman login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      - name: Build and push Dotline OS installer environment container
+        run: |
+          set -euo pipefail
+          sudo podman build \
+            --build-arg PROFILE="$PROFILE" \
+            --build-arg ISO_LABEL="$ISO_LABEL" \
+            -f iso/Containerfile.installer \
+            -t "$INSTALLER_REF" \
+            iso
+          sudo podman push "$INSTALLER_REF"
+          df -h /
+
+      - name: Build offline bootc-generic-iso with osbuild/image-builder-action
+        uses: osbuild/image-builder-action@v1
+        with:
+          image_type: bootc-generic-iso
+          bootc_ref: ${{ env.INSTALLER_REF }}
+          bootc_installer_payload_ref: ${{ env.PAYLOAD_REF }}
+          bootc_default_fs: btrfs
+
+      - name: Record payload digest & reclaim podman storage before ISO tests
+        run: |
+          set -euo pipefail
+          ISO_PATH="$(find output -type f -name '*.iso' | head -n1)"
+          test -n "$ISO_PATH"
+          echo "Built ISO: $ISO_PATH"
+          ls -lh "$ISO_PATH"
+          echo "ISO_PATH=${ISO_PATH}" >> "$GITHUB_ENV"
+
+          PAYLOAD_ID="$(sudo podman image inspect "$PAYLOAD_REF" --format '{{.Id}}')"
+          PAYLOAD_DIGEST="$(sudo podman image inspect "$PAYLOAD_REF" --format '{{.Digest}}')"
+          echo "PAYLOAD_ID=${PAYLOAD_ID}" | tee -a "$GITHUB_ENV"
+          echo "PAYLOAD_DIGEST=${PAYLOAD_DIGEST}" | tee -a "$GITHUB_ENV"
+
+          sudo podman rmi -af || true
+          sudo podman system prune -af || true
+          df -h /
+
+      - name: Verify embedded OS payload, Kickstart, and GRUB config inside ISO
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xorriso squashfs-tools jq
+
+          echo "=== ISO directory layout ==="
+          xorriso -indev "$ISO_PATH" -find / -maxdepth 3 2>/dev/null | head -n 60
+
+          mkdir -p verify-iso
+          xorriso -osirrox on -indev "$ISO_PATH" -extract /EFI/BOOT/grub.cfg verify-iso/grub.cfg >/dev/null 2>&1
+          echo "=== Embedded /EFI/BOOT/grub.cfg ==="
+          cat verify-iso/grub.cfg
+          grep -q "$ISO_LABEL" verify-iso/grub.cfg
+          grep -q "Offline" verify-iso/grub.cfg
+
+          xorriso -osirrox on -indev "$ISO_PATH" -extract /LiveOS/squashfs.img verify-iso/squashfs.img >/dev/null 2>&1
+          ls -lh verify-iso/squashfs.img
+
+          echo "=== Inspecting squashfs embedded Kickstart & containers-storage ==="
+          mkdir -p verify-iso/mnt
+          CLEAN_PAYLOAD_ID="${PAYLOAD_ID#sha256:}"
+          if sudo mount -o loop,ro -t squashfs verify-iso/squashfs.img verify-iso/mnt; then
+            echo "=== interactive-defaults.ks ==="
+            sudo cat verify-iso/mnt/usr/share/anaconda/interactive-defaults.ks
+            sudo grep -q "containers-storage:${PAYLOAD_REF}" verify-iso/mnt/usr/share/anaconda/interactive-defaults.ks
+            sudo grep -q -- "--target-imgref=\"${PAYLOAD_REF}\"" verify-iso/mnt/usr/share/anaconda/interactive-defaults.ks
+            ! sudo grep -q "registry:" verify-iso/mnt/usr/share/anaconda/interactive-defaults.ks
+            ! sudo grep -q -- "--composefs" verify-iso/mnt/usr/share/anaconda/interactive-defaults.ks
+            echo "=== iso.yaml ==="
+            sudo cat verify-iso/mnt/usr/lib/image-builder/bootc/iso.yaml
+            echo "=== Embedded containers-storage layout & size ==="
+            sudo ls -la verify-iso/mnt/var/lib/containers/storage
+            sudo du -sh verify-iso/mnt/var/lib/containers/storage
+            echo "=== Embedded containers-storage images.json ==="
+            sudo jq . verify-iso/mnt/var/lib/containers/storage/overlay-images/images.json
+            sudo jq -e --arg ref "$PAYLOAD_REF" --arg id "$CLEAN_PAYLOAD_ID" \
+              'any(.[]; .id == $id and (.names // [] | index($ref)))' \
+              verify-iso/mnt/var/lib/containers/storage/overlay-images/images.json
+            sudo umount verify-iso/mnt
+          else
+            sudo unsquashfs -n -f -d verify-iso/ks \
+              verify-iso/squashfs.img \
+              usr/share/anaconda/interactive-defaults.ks \
+              usr/lib/image-builder/bootc/iso.yaml \
+              var/lib/containers/storage/overlay-images/images.json
+            sudo cat verify-iso/ks/usr/share/anaconda/interactive-defaults.ks
+            sudo grep -q "containers-storage:${PAYLOAD_REF}" verify-iso/ks/usr/share/anaconda/interactive-defaults.ks
+            sudo grep -q -- "--target-imgref=\"${PAYLOAD_REF}\"" verify-iso/ks/usr/share/anaconda/interactive-defaults.ks
+            ! sudo grep -q "registry:" verify-iso/ks/usr/share/anaconda/interactive-defaults.ks
+            ! sudo grep -q -- "--composefs" verify-iso/ks/usr/share/anaconda/interactive-defaults.ks
+            sudo jq . verify-iso/ks/var/lib/containers/storage/overlay-images/images.json
+            sudo jq -e --arg ref "$PAYLOAD_REF" --arg id "$CLEAN_PAYLOAD_ID" \
+              'any(.[]; .id == $id and (.names // [] | index($ref)))' \
+              verify-iso/ks/var/lib/containers/storage/overlay-images/images.json
+          fi
+          sudo rm -rf verify-iso
+          echo "PAYLOAD_VERIFY_OK"
+          df -h /
+
+      - name: Offline QEMU+OVMF installation and post-install reboot test (-nic none)
+        run: |
+          set -euo pipefail
+          sudo apt-get install -y -qq qemu-system-x86 ovmf qemu-utils dosfstools mtools
+
+          OVMF_CODE="$(find /usr/share/OVMF -name 'OVMF_CODE*.fd' | grep -v 'secboot\|ms\|snakeoil' | sort | head -n1)"
+          if [[ -z "$OVMF_CODE" ]]; then
+            OVMF_CODE="$(find /usr/share/OVMF -name 'OVMF_CODE*.fd' | sort | head -n1)"
+          fi
+          OVMF_VARS_SRC="$(find /usr/share/OVMF -name 'OVMF_VARS*.fd' | grep -v 'ms\|snakeoil' | sort | head -n1)"
+          if [[ -z "$OVMF_VARS_SRC" ]]; then
+            OVMF_VARS_SRC="$(find /usr/share/OVMF -name 'OVMF_VARS*.fd' | sort | head -n1)"
+          fi
+          echo "Using OVMF_CODE=$OVMF_CODE OVMF_VARS_SRC=$OVMF_VARS_SRC"
+
+          ACCEL_ARGS=(-accel tcg -cpu qemu64)
+          HAS_KVM=0
+          if [[ -e /dev/kvm ]]; then
+            sudo chmod 666 /dev/kvm || true
+            if [[ -r /dev/kvm && -w /dev/kvm ]]; then
+              ACCEL_ARGS=(-enable-kvm -cpu host)
+              HAS_KVM=1
+              echo "KVM acceleration ENABLED"
+            fi
+          fi
+
+          # Create a separate ephemeral OEMDRV disk containing a test-only Kickstart.
+          # The shipped ISO itself stays unmodified and interactive.
+          # This Kickstart %includes the exact /usr/share/anaconda/interactive-defaults.ks inside the ISO.
+          mkdir -p /tmp/oemdrv
+          cat > /tmp/oemdrv/ks.cfg <<'EOF'
+          text
+          lang en_US.UTF-8
+          keyboard us
+          timezone UTC --utc
+          zerombr
+          ignoredisk --only-use=vda
+          clearpart --all --initlabel --drives=vda
+          autopart --type=btrfs
+          user --name=dotlinetest --plaintext --password=dotlinetest --groups=wheel
+          %include /usr/share/anaconda/interactive-defaults.ks
+          %post --erroronfail --log=/root/dotline-ci-post.log
+          echo "=== DOTLINE_CI_POST_START ==="
+          bootc status || true
+          for e in /boot/loader/entries/*.conf; do
+            if [ -f "$e" ]; then
+              sed -i 's/^options /&console=ttyS0,115200n8 /' "$e"
+            fi
+          done
+          cat > /etc/systemd/system/dotline-ci-verify.service <<'UNIT'
+          [Unit]
+          Description=Dotline OS CI post-install offline boot verification
+          After=multi-user.target
+          [Service]
+          Type=oneshot
+          ExecStart=/bin/sh -c 'echo "=== DOTLINE_INSTALLED_BOOT_OK ===" > /dev/ttyS0; grep -E "^(PRETTY_NAME|VERSION_ID)=" /etc/os-release > /dev/ttyS0; bootc status > /dev/ttyS0 2>&1 || true; echo "=== DOTLINE_BOOTC_STATUS_END ===" > /dev/ttyS0; sync; systemctl poweroff'
+          [Install]
+          WantedBy=multi-user.target
+          UNIT
+          systemctl enable dotline-ci-verify.service
+          echo "=== DOTLINE_CI_POST_END ==="
+          %end
+          EOF
+          truncate -s 4M /tmp/oemdrv.img
+          mkfs.vfat -n OEMDRV /tmp/oemdrv.img
+          mcopy -i /tmp/oemdrv.img /tmp/oemdrv/ks.cfg ::/ks.cfg
+
+          qemu-img create -f qcow2 /tmp/dotline-test.qcow2 30G
+          cp "$OVMF_VARS_SRC" /tmp/OVMF_VARS.fd
+
+          AVAIL_MB="$(awk '/MemAvailable/ {print int($2/1024)}' /proc/meminfo)"
+          VM_MEM_MB=$(( AVAIL_MB - 2560 ))
+          if [[ "$VM_MEM_MB" -gt 12288 ]]; then VM_MEM_MB=12288; fi
+          if [[ "$VM_MEM_MB" -lt 8192 ]]; then VM_MEM_MB=8192; fi
+          echo "Runner MemAvailable=${AVAIL_MB} MiB -> Stage 1 VM RAM=${VM_MEM_MB} MiB"
+
+          if [[ "$HAS_KVM" -eq 1 ]]; then
+            echo "=== Stage 1: Automated offline install (-nic none) ==="
+            timeout 900 qemu-system-x86_64 \
+              "${ACCEL_ARGS[@]}" \
+              -drive "if=pflash,format=raw,readonly=on,file=${OVMF_CODE}" \
+              -drive "if=pflash,format=raw,file=/tmp/OVMF_VARS.fd" \
+              -m "$VM_MEM_MB" \
+              -smp "$(nproc)" \
+              -nic none \
+              -no-reboot \
+              -cdrom "$ISO_PATH" \
+              -boot d \
+              -drive "file=/tmp/dotline-test.qcow2,if=virtio,format=qcow2" \
+              -drive "file=/tmp/oemdrv.img,if=virtio,format=raw" \
+              -vga virtio \
+              -display none \
+              -serial file:/tmp/qemu-install-serial.log || INSTALL_RC=$?
+            echo "Stage 1 exit code: ${INSTALL_RC:-0}"
+            echo "=== Install Serial Log (tail 200) ==="
+            tail -n 200 /tmp/qemu-install-serial.log || true
+            if [[ "${INSTALL_RC:-0}" -ne 0 ]]; then
+              echo "ERROR: Offline install did not finish cleanly within 900s (rc=${INSTALL_RC})"
+              exit 1
+            fi
+            df -h /
+
+            echo "=== Stage 2: Boot installed disk WITHOUT ISO or OEMDRV (-nic none) ==="
+            timeout 300 qemu-system-x86_64 \
+              "${ACCEL_ARGS[@]}" \
+              -drive "if=pflash,format=raw,readonly=on,file=${OVMF_CODE}" \
+              -drive "if=pflash,format=raw,file=/tmp/OVMF_VARS.fd" \
+              -m 4096 \
+              -smp "$(nproc)" \
+              -nic none \
+              -no-reboot \
+              -drive "file=/tmp/dotline-test.qcow2,if=virtio,format=qcow2" \
+              -vga virtio \
+              -display none \
+              -serial file:/tmp/qemu-boot-serial.log || BOOT_RC=$?
+            echo "Stage 2 exit code: ${BOOT_RC:-0}"
+            echo "=== Post-Install Boot Serial Log ==="
+            tail -n 200 /tmp/qemu-boot-serial.log || true
+            grep -q "DOTLINE_INSTALLED_BOOT_OK" /tmp/qemu-boot-serial.log
+            grep -q "${PAYLOAD_REF}" /tmp/qemu-boot-serial.log
+            echo "OFFLINE_INSTALL_AND_BOOT_VERIFIED"
+          else
+            echo "WARNING: /dev/kvm unavailable; running TCG live-boot smoke test only."
+            timeout 240 qemu-system-x86_64 \
+              "${ACCEL_ARGS[@]}" \
+              -drive "if=pflash,format=raw,readonly=on,file=${OVMF_CODE}" \
+              -m 8192 \
+              -smp 4 \
+              -nic none \
+              -cdrom "$ISO_PATH" \
+              -boot d \
+              -drive "file=/tmp/dotline-test.qcow2,if=virtio,format=qcow2" \
+              -vga virtio \
+              -display none \
+              -serial file:/tmp/qemu-install-serial.log || true
+            tail -n 150 /tmp/qemu-install-serial.log || true
+          fi
+          rm -rf /tmp/dotline-test.qcow2 /tmp/oemdrv /tmp/oemdrv.img /tmp/OVMF_VARS.fd
+
+      - name: Package ISO (split <2 GiB if needed) and compute SHA256SUMS
+        run: |
+          set -euo pipefail
+          mkdir -p release-assets
+          FINAL_NAME="${PROFILE}-45-offline.iso"
+          sudo mv "$ISO_PATH" "release-assets/${FINAL_NAME}"
+          sudo chown "$(whoami):$(whoami)" "release-assets/${FINAL_NAME}"
+          (
+            cd release-assets
+            sha256sum "$FINAL_NAME" > "${FINAL_NAME}.sha256"
+            SIZE="$(stat -c%s "$FINAL_NAME")"
+            echo "Offline ISO size: ${SIZE} bytes"
+            if [[ "$SIZE" -ge 2097152000 ]]; then
+              split -b 1900m -d -a 2 "$FINAL_NAME" "${FINAL_NAME}.part"
+              rm -f "$FINAL_NAME"
+              sha256sum "${FINAL_NAME}.part"* > SHA256SUMS
+            else
+              cp "${FINAL_NAME}.sha256" SHA256SUMS
+            fi
+            ls -lh
+          )
+
+      - name: Publish offline ISO to GitHub Release iso-45-offline (keeps iso-45 intact)
+        if: ${{ inputs.publish_release }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! gh release view iso-45-offline -R "${{ github.repository }}" >/dev/null 2>&1; then
+            gh release create iso-45-offline -R "${{ github.repository }}" \
+              --prerelease \
+              --title "Dotline OS 45 — Offline Installer ISO (osbuild bootc-generic-iso)" \
+              --notes "$(cat <<'EOF'
+          Full **offline** installer ISO built with **`osbuild/image-builder-action@v1`** (`bootc-generic-iso`), embedding the complete `ghcr.io/dev-kartik-codes/<profile>:45` image inside `/LiveOS/squashfs.img` (`/var/lib/containers/storage`).
+
+          > The existing `iso-45` netinstall release remains available until this offline ISO is verified end-to-end in VirtualBox.
+
+          ### Reassemble (if split into `.part00`, `.part01`, ...)
+          **Linux / macOS:**
+          ```bash
+          sha256sum -c SHA256SUMS
+          cat dotline-core-45-offline.iso.part* > dotline-core-45-offline.iso
+          sha256sum -c dotline-core-45-offline.iso.sha256
+          ```
+          **Windows (PowerShell):**
+          ```powershell
+          cmd /c copy /b dotline-core-45-offline.iso.part* dotline-core-45-offline.iso
+          certutil -hashfile dotline-core-45-offline.iso SHA256
+          ```
+
+          ### VirtualBox Setup (Network Disconnected)
+          - **Type:** Linux → Fedora (64-bit), **Enable EFI**
+          - **RAM:** **8+ GB recommended** (12+ GB ideal — importing the embedded image uses `/var/tmp` in live RAM!)
+          - **Disk:** **30+ GB**, **Display:** VMSVGA / 128 MB VRAM
+          - **Network:** Disconnect/disable adapter to verify true offline installation.
+          EOF
+          )"
+          fi
+          gh release upload iso-45-offline -R "${{ github.repository }}" release-assets/* --clobber
