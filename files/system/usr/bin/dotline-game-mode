@@ -8,8 +8,9 @@ if [[ "$#" -eq 0 ]]; then
   exit 2
 fi
 
+SCX_DIR="${DOTLINE_SCHED_EXT_DIR:-/sys/kernel/sched_ext}"
 USE_SCX=0
-if command -v scxctl >/dev/null 2>&1 && [[ -d /sys/kernel/sched_ext ]]; then
+if command -v scxctl >/dev/null 2>&1 && [[ -d "$SCX_DIR" ]]; then
   USE_SCX=1
 fi
 

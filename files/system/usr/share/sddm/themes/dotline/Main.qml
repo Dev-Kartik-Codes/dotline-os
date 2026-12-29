@@ -201,6 +201,7 @@ Rectangle {
 
                 MouseArea {
                     anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
                     onClicked: root.submitLogin()
                 }
             }
@@ -219,6 +220,7 @@ Rectangle {
 
                     MouseArea {
                         anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             if (sessionModel.rowCount() > 0) {
                                 root.sessionIndex = (root.sessionIndex + 1) % sessionModel.rowCount()
@@ -234,6 +236,7 @@ Rectangle {
                     font.pixelSize: 9
                     MouseArea {
                         anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
                         onClicked: sddm.reboot()
                     }
                 }
@@ -245,6 +248,7 @@ Rectangle {
                     font.pixelSize: 9
                     MouseArea {
                         anchors.fill: parent
+                        cursorShape: Qt.PointingHandCursor
                         onClicked: sddm.powerOff()
                     }
                 }

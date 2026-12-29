@@ -68,6 +68,7 @@ if [[ -f /usr/lib/os-release ]]; then
 fi
 
 # Clean build-time runtime directory residue flagged by `bootc container lint`
-rm -rf /run/dnf /run/selinux-policy
+# (/run/unbound is recreated cleanly at boot by /usr/lib/tmpfiles.d/unbound.conf)
+rm -rf /run/dnf /run/selinux-policy /run/unbound
 
 echo "[dotline] Plasma strip complete."

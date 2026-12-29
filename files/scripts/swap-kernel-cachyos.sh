@@ -32,6 +32,10 @@ fi
 
 echo "[dotline-turbo] Building initramfs for $KVER (ostree/bootc compatible)..."
 dracut --no-hostonly --kver "$KVER" --add ostree --reproducible --zstd -f "/usr/lib/modules/${KVER}/initramfs.img"
-chmod 0644 "/usr/lib/modules/${KVER}/initramfs.img"
+chmod 0600 "/usr/lib/modules/${KVER}/initramfs.img"
+
+# Clean build-time artifacts flagged by `bootc container lint`
+rm -f /boot/symvers-*.zst
+rm -rf /run/dnf /run/selinux-policy /run/unbound
 
 echo "[dotline-turbo] Kernel swap complete ($KVER)."

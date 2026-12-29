@@ -124,6 +124,8 @@ def test_qml_dotclock_static() -> None:
     assert "import QtQuick\n" in qml
     assert "import org.kde.plasma.plasmoid" in qml
     assert "PlasmoidItem {" in qml
+    assert "compactRepresentation:" in qml
+    assert "fullRepresentation:" in qml
     assert 'font.family: "Doto"' in qml
     assert qml.count("{") == qml.count("}")
     assert qml.count("(") == qml.count(")")
@@ -263,16 +265,20 @@ def test_dotline_dev_with_mock_distrobox(tmp_path: pathlib.Path) -> None:
 
 def test_dotline_game_mode_restores_scheduler_on_failure(tmp_path: pathlib.Path) -> None:
     log = tmp_path / "scx.log"
+    scx_dir = tmp_path / "sched_ext"
+    scx_dir.mkdir()
     scx = tmp_path / "scxctl"
     scx.write_text(f"#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> '{log}'\n", encoding="utf-8")
     scx.chmod(scx.stat().st_mode | stat.S_IXUSR)
     gm = tmp_path / "gamemoderun"
     gm.write_text('#!/usr/bin/env bash\nexec "$@"\n', encoding="utf-8")
     gm.chmod(gm.stat().st_mode | stat.S_IXUSR)
-    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}"}
+    env = {**os.environ, "PATH": f"{tmp_path}:{os.environ['PATH']}", "DOTLINE_SCHED_EXT_DIR": str(scx_dir)}
 
     proc = subprocess.run([str(BIN / "dotline-game-mode"), "bash", "-c", "exit 42"], env=env, capture_output=True)
     assert proc.returncode == 42
+    lines = log.read_text(encoding="utf-8").splitlines()
+    assert lines == ["switch --sched lavd", "switch --sched rusty"]
 
 
 def test_dotline_run_validation(tmp_path: pathlib.Path) -> None:
@@ -356,5 +362,13 @@ def test_dotline_ctl_and_iso_config(tmp_path: pathlib.Path) -> None:
     strip_sh = (REPO / "files/scripts/strip-plasma.sh").read_text(encoding="utf-8")
     assert "confdir /etc/chrony.d" in strip_sh
     assert "Dotline OS 45" in strip_sh
+    assert "/run/unbound" in strip_sh
+
+    for swap_script in ("swap-kernel-cachyos.sh", "swap-kernel-cachyos-lts.sh"):
+        txt = (REPO / "files/scripts" / swap_script).read_text(encoding="utf-8")
+        assert "chmod 0600" in txt
+        assert "chmod 0644" not in txt
+        assert "/boot/symvers-*.zst" in txt
+        assert "/run/dnf" in txt
 
 

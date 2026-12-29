@@ -56,11 +56,12 @@ jobs:
           find files \( -name '*.svg' -o -name '*.xml' \) -print0 | xargs -0 -r -n1 xmllint --noout
           echo "All SVG/XML files are well-formed."
 
-      - name: Lint shell scripts with shellcheck
+      - name: Lint shell scripts with bash -n and shellcheck
         run: |
           set -euo pipefail
+          find files scripts -type f \( -name '*.sh' -o -path 'files/system/usr/bin/*' \) -print0 | xargs -0 -r -n1 bash -n
           find files scripts -type f \( -name '*.sh' -o -path 'files/system/usr/bin/*' \) -print0 | xargs -0 -r shellcheck -S warning
-          echo "All shell scripts passed shellcheck."
+          echo "All shell scripts passed bash -n and shellcheck."
 
       - name: Verify Dotline color scheme WCAG AA contrast
         run: |

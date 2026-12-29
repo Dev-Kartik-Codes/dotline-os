@@ -23,6 +23,7 @@
 - **[docs/LEGACY_HARDWARE.md](docs/LEGACY_HARDWARE.md)** — Honest guide for running demanding games on aging `x86-64-v2`/`v3` hardware, `Gamescope` FSR 1.0 upscaling, `PROTON_USE_WINED3D`, and CPU mitigation trade-offs.
 
 ## Built-In CLI Tools
+- **`dotline-ctl`** — Unified interactive control center (also available in app launcher) for status, anti-cheat, ergonomics, `sched_ext`, USBGuard setup, and dev containers.
 - **`dotline-doctor`** — Detects CPU ISA level (`x86-64-v1/v2/v3/v4`), recommends the right Dotline image, and audits `zram`, `MGLRU`, `THP`, `inotify`, `ulimit -n`, I/O schedulers, `NTSYNC`, `sched_ext`, and EAC v2.
 - **`dotline-ergonomics <macos|windows|dotline>`** — Adapts scroll direction, launcher shortcuts, and motion feel for Mac or Windows users.
 - **`dotline-dev <list|up|stop> [name]`** — Launches isolated rootless dev environments (`rust`, `web`, `python`, `cpp`).
@@ -43,16 +44,20 @@ sudo systemctl reboot
 # Verify image signature manually:
 cosign verify --key cosign.pub ghcr.io/dev-kartik-codes/dotline-core:45
 
-# Boot a generated ISO/qcow2 locally before shipping:
-./scripts/qemu-smoke-test.sh path/to/dotline.iso
+# Build and boot a local ISO/qcow2 before shipping:
+./scripts/build-iso.sh ghcr.io/dev-kartik-codes/dotline-core:45 qcow2
+./scripts/qemu-smoke-test.sh build-output/qcow2/disk.qcow2
 ```
 
 *(Replace `dotline-core` with `dotline-core-nvidia`, `dotline-turbo`, `dotline-legacy`, or `dotline-vault` as detected by `dotline-doctor`.)*
 
-## Verified Live Image Versions (`dotline-core:45`, Dec 28, 2026)
-- **Base:** Fedora 45.20261228.0 (Kinoite), **Kernel `7.3.11-300.fc45.x86_64`** (with `ntsync.ko.xz`)
-- **Desktop:** KDE Plasma **`6.8.4`**, `labwc` **`0.20.2`**, Mesa **`26.3.3`**, `gamescope` **`3.16.31`**, `scx-scheds` **`1.1.5`**, `mold` **`2.41.0`**, `foot` **`1.29.0`**
-- **Security gates:** `Flatpak 1.18.6` (**`CVE-2026-34078` patched**); `hardened_malloc` light & strict verified loadable. Note: base Fedora 45 currently ships **`bootc 1.17.1`** (safe on standard `ostree` boots; upgrade to `bootc >= 1.17.5` before enabling sealed `composefs` UKI boots for `CVE-2026-137035/36`).
+## Verified Live Image Versions (Dec 29, 2026)
+- **Base:** Fedora 45.20261228.0 (Kinoite), **Kernel `7.3.11-300.fc45.x86_64`** (`ntsync.ko.xz`)
+- **`dotline-turbo` kernel:** **`kernel-cachyos-lto-7.4.0-5.cachyos1.lto.fc45.x86_64`** (`ntsync.ko.zst`, `0600` `initramfs.img`)
+- **`dotline-legacy` kernel:** **`kernel-cachyos-lts-6.18.70-1.cachylts1.fc45.x86_64`** (`x86-64-v2` safe, `ntsync.ko.zst`, `lz4` zram, `0600` `initramfs.img`)
+- **`dotline-vault` allocator:** **`/usr/lib64/libhardened_malloc.so`** active via `/etc/ld.so.preload` (verified mapped in `/proc/self/maps` across `jq`, `python3`, `git`, `rg`, `mold`, `flatpak`, `bootc`, `podman`, `nvim`, `dnf5`)
+- **Desktop & Dev:** KDE Plasma **`6.8.4`**, `labwc` **`0.20.2`**, Mesa **`26.3.3`**, `gamescope` **`3.16.31`**, `scx-scheds` **`1.1.5`**, `mold` **`2.41.0`**, `foot` **`1.29.0`**, `git` **`2.98.0`**, `podman` **`6.2.1`**, `python` **`3.15.3`**, `nvim` **`0.13.0`**, `ripgrep` **`16.0.0`**
+- **Security gates:** `Flatpak 1.18.6` (**`CVE-2026-34078` patched**); `dotline-core:45-local` & `dotline-vault:45-local` verified against `bootc container lint`. Note: base Fedora 45 currently ships **`bootc 1.17.1`** (safe on standard `ostree` boots; upgrade to `bootc >= 1.17.5` before enabling sealed `composefs` UKI boots for `CVE-2026-137035/36`).
 
 ## Typography & Licensing
 - **Apache-2.0** (repository & scripts) / **GPL-3.0-or-later** (Plasma theme, LookAndFeel, applet).

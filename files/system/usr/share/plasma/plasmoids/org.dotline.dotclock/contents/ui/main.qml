@@ -5,10 +5,12 @@ import org.kde.plasma.plasmoid
 PlasmoidItem {
     id: root
 
-    implicitWidth: 260
-    implicitHeight: 112
-    Layout.minimumWidth: 180
-    Layout.minimumHeight: 84
+    // Automatically show compact 1-line Doto clock inside the 28px top bar,
+    // and expand to the 260x112 dot-matrix card on the desktop or when clicked.
+    switchWidth: 160
+    switchHeight: 80
+    toolTipMainText: root.hourText + ":" + root.minuteText
+    toolTipSubText: root.dateText
 
     property string hourText: "00"
     property string minuteText: "00"
@@ -32,8 +34,61 @@ PlasmoidItem {
         onTriggered: root.updateClock()
     }
 
-    Rectangle {
-        anchors.fill: parent
+    compactRepresentation: Item {
+        implicitWidth: compactRow.implicitWidth + 16
+        implicitHeight: 24
+        Layout.minimumWidth: compactRow.implicitWidth + 12
+        Layout.fillHeight: true
+
+        RowLayout {
+            id: compactRow
+            anchors.centerIn: parent
+            spacing: 4
+
+            Rectangle {
+                width: 5
+                height: 5
+                radius: 2.5
+                color: "#D71921"
+            }
+
+            Text {
+                text: root.hourText
+                color: "#F5F5F3"
+                font.family: "Doto"
+                font.pixelSize: 16
+                font.weight: Font.Bold
+            }
+
+            Text {
+                text: ":"
+                color: "#D71921"
+                opacity: root.colonVisible ? 1.0 : 0.25
+                font.family: "Doto"
+                font.pixelSize: 16
+                font.weight: Font.Bold
+            }
+
+            Text {
+                text: root.minuteText
+                color: "#F5F5F3"
+                font.family: "Doto"
+                font.pixelSize: 16
+                font.weight: Font.Bold
+            }
+        }
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: root.expanded = !root.expanded
+        }
+    }
+
+    fullRepresentation: Rectangle {
+        implicitWidth: 260
+        implicitHeight: 112
+        Layout.minimumWidth: 180
+        Layout.minimumHeight: 84
         color: "#0C0C0C"
         border.color: "#2E2E2E"
         border.width: 1

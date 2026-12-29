@@ -32,14 +32,30 @@ fi
 mkdir -p "$OUT_DIR"
 printf '[dotline] Building %s from %s using %s...\n' "$TYPE" "$IMAGE" "$ENGINE"
 
+ENGINE_ARGS=()
+BIB_ARGS=(--type "$TYPE" --config /config.toml)
+if [[ "$ENGINE" == "podman" ]]; then
+  ENGINE_ARGS+=(-v /var/lib/containers/storage:/var/lib/containers/storage)
+  if podman image exists "$IMAGE" 2>/dev/null; then
+    BIB_ARGS+=(--local)
+  fi
+else
+  if [[ -d /var/lib/containers/storage ]]; then
+    ENGINE_ARGS+=(-v /var/lib/containers/storage:/var/lib/containers/storage)
+  elif docker image inspect "$IMAGE" >/dev/null 2>&1 && [[ "$IMAGE" != */* ]]; then
+    printf 'Error: bootc-image-builder reads Podman containers-storage or a remote OCI registry.\n' >&2
+    printf 'Push %s to a registry or install podman (and load via podman load) before running %s.\n' "$IMAGE" "$0" >&2
+    exit 1
+  fi
+fi
+
 "$ENGINE" run --rm --privileged \
   --pull=newer \
   -v "$OUT_DIR:/output" \
   -v "$REPO_ROOT/iso/dotline-disk.toml:/config.toml:ro" \
-  -v /var/lib/containers/storage:/var/lib/containers/storage \
+  "${ENGINE_ARGS[@]}" \
   "$BIB_IMAGE" \
-  --type "$TYPE" \
-  --config /config.toml \
+  "${BIB_ARGS[@]}" \
   "$IMAGE"
 
 printf '[dotline] Artifacts written to %s\n' "$OUT_DIR"
