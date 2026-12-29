@@ -98,6 +98,9 @@ jobs:
               set -euo pipefail
               dnf5 -y -q install --setopt=install_weak_deps=False lorax pykickstart curl coreutils dosfstools e2fsprogs xorriso
               ./scripts/build-netinst-iso.sh "$PROFILE" /work/build-output
+              echo "=== Embedded EFI/BOOT/grub.cfg ==="
+              xorriso -osirrox on -indev "/work/build-output/${PROFILE}-45-netinst.iso" -extract /EFI/BOOT/grub.cfg /tmp/grub.cfg >/dev/null 2>&1
+              cat /tmp/grub.cfg
               rm -f /work/build-output/Fedora-Everything-netinst-x86_64-45-1.4.iso
             '
           ls -lh build-output/
